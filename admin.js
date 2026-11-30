@@ -182,6 +182,8 @@ async function loadStaff() {
     return;
   }
   staffCache = data;
+  const { data: em } = await sb.rpc("staff_emails");
+  const emailOf = new Map((em || []).map((r) => [r.id, r.email]));
   buildTargets();
   const list = $("staff-list");
   list.replaceChildren();
@@ -196,10 +198,20 @@ async function loadStaff() {
       if (!e2) { p.staff_groups = gs; summary.textContent = gs.join(", ") || "— бүлэггүй —"; }
       setMsg("msg-global", e2 ? translateError(e2) : "Бүлэг хадгалагдлаа.", e2 ? "error" : "");
     });
+    const nameIn = el("input", { type: "text", value: p.full_name || "" });
+    const posIn = el("input", { type: "text", value: p.position || "" });
+    const saveInfo = el("button", { type: "button", class: "secondary", style: "margin:6px 0" }, "Нэр, албан тушаал хадгалах");
+    saveInfo.addEventListener("click", async () => {
+      const { error: e3 } = await sb.rpc("admin_update_staff", { p_user: p.id, p_name: nameIn.value, p_position: posIn.value });
+      setMsg("msg-global", e3 ? translateError(e3) : "Нэр, албан тушаал хадгалагдлаа.", e3 ? "error" : "");
+      if (!e3) await loadStaff();
+    });
     list.append(
       el("div", { class: "doc-item" },
-        el("div", {}, el("strong", {}, p.full_name), el("div", { class: "muted" }, p.position || "")),
-        el("details", { style: "max-width:420px" }, summary, box, save, delBtn(p)))
+        el("div", {}, el("strong", {}, p.full_name), el("div", { class: "muted" }, p.position || ""), el("div", { class: "muted" }, emailOf.get(p.id) || "")),
+        el("details", { style: "max-width:420px" }, summary,
+          el("label", {}, "Овог нэр"), nameIn, el("label", {}, "Албан тушаал"), posIn, saveInfo,
+          el("label", {}, "Ажлын бүлэг"), box, save, delBtn(p)))
     );
   }
 }
