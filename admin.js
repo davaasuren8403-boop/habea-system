@@ -176,7 +176,7 @@ function buildAudience() {
 
 async function loadStaff() {
   const { data, error } = await sb
-    .from("profiles").select("id, full_name, position, staff_group, staff_groups").eq("school_id", me.school_id).order("full_name");
+    .from("profiles").select("id, full_name, position, staff_group, staff_groups, required_hours").eq("school_id", me.school_id).order("full_name");
   if (error) {
     setMsg("msg-global", translateError(error), "error");
     return;
@@ -206,14 +206,137 @@ async function loadStaff() {
       setMsg("msg-global", e3 ? translateError(e3) : "Нэр, албан тушаал хадгалагдлаа.", e3 ? "error" : "");
       if (!e3) await loadStaff();
     });
+    const hrsIn = el("input", { type: "number", step: "0.5", min: "1", max: "16", value: String(p.required_hours || 8) });
+    const saveHrs = el("button", { type: "button", class: "secondary", style: "margin:6px 0" }, "Ажлын цаг хадгалах");
+    saveHrs.addEventListener("click", async () => {
+      const { error: e4 } = await sb.rpc("admin_set_hours", { p_user: p.id, p_hours: Number(hrsIn.value) });
+      setMsg("msg-global", e4 ? translateError(e4) : "Өдрийн ажлын цаг хадгалагдлаа.", e4 ? "error" : "");
+      if (!e4) p.required_hours = Number(hrsIn.value);
+    });
     list.append(
       el("div", { class: "doc-item" },
         el("div", {}, el("strong", {}, p.full_name), el("div", { class: "muted" }, p.position || ""), el("div", { class: "muted" }, emailOf.get(p.id) || "")),
         el("details", { style: "max-width:420px" }, summary,
           el("label", {}, "Овог нэр"), nameIn, el("label", {}, "Албан тушаал"), posIn, saveInfo,
+          el("label", {}, "Өдөрт ажиллах цаг (багш 6–8, бусад 8)"), hrsIn, saveHrs,
           el("label", {}, "Ажлын бүлэг"), box, save, delBtn(p)))
     );
   }
+}
+
+// ---- Ирцийн тайлан ----
+let attData = null;
+let attEditCtx = null;
+
+async function showAttendance() {
+  const from = $("att-from").value || todayUB();
+  const to = $("att-to").value || from;
+  const [pr, er] = await Promise.all([
+    sb.from("profiles").select("id, full_name, position, staff_group, staff_groups, required_hours").eq("school_id", me.school_id).order("full_name"),
+    sb.from("attendance_events").select("*").eq("school_id", me.school_id).eq("voided", false).gte("work_date", from).lte("work_date", to).order("at")
+  ]);
+  if (pr.error || er.error) { setMsg("msg-global", translateError(pr.error || er.error), "error"); return; }
+  const people = new Map(pr.data.map((p) => [p.id, p]));
+  const groups = new Map();
+  for (const e of er.data) {
+    const k = e.user_id + "|" + e.work_date;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  }
+  const rows = [];
+  for (const [k, evs] of groups) {
+    const [uid, date] = k.split("|");
+    const p = people.get(uid);
+    if (!p) continue;
+    rows.push({ p, date, s: attSummary(evs, p.required_hours) });
+  }
+  rows.sort((a, b) => b.date.localeCompare(a.date) || a.p.full_name.localeCompare(b.p.full_name, "mn"));
+  const totals = new Map();
+  for (const r of rows) {
+    if (r.s.workedMin === null) continue;
+    const t = totals.get(r.p.id) || { p: r.p, days: 0, worked: 0, req: 0 };
+    t.days++; t.worked += r.s.workedMin; t.req += r.s.reqMin;
+    totals.set(r.p.id, t);
+  }
+  const single = from === to;
+  const absent = single ? pr.data.filter((p) => !rows.some((r) => r.p.id === p.id) && p.id !== me.id) : [];
+  attData = { from, to, rows, totals: [...totals.values()] };
+  $("att-title").textContent = "Ирцийн тайлан: " + (single ? from : from + " – " + to);
+  $("att-summary").textContent = `${school ? school.name + ". " : ""}${new Set(rows.map((r) => r.p.id)).size} ажилтны бүртгэл. Цайны ${ATT_LUNCH_MIN} мин автоматаар хасагдсан.`;
+  const body = $("att-body");
+  body.replaceChildren();
+  rows.forEach((r, i) => {
+    const s = r.s;
+    const status = s.open ? "Явалтгүй" : (s.diffMin >= 0 ? "Хангасан" : "Дутуу") + (s.manual ? " · засагдсан" : "");
+    body.append(el("tr", {},
+      el("td", {}, i + 1), el("td", {}, r.date), el("td", {}, r.p.full_name), el("td", {}, groupsOf(r.p).join(", ")),
+      el("td", {}, fmtTime(s.first)), el("td", {}, s.last ? fmtTime(s.last) : "—"),
+      el("td", {}, s.gapMin ? s.gapMin + " мин" : ""),
+      el("td", {}, s.workedMin !== null ? fmtHM(s.workedMin) : ""), el("td", {}, fmtHM(s.reqMin)),
+      el("td", {}, s.diffMin !== null ? fmtHM(s.diffMin) : ""),
+      el("td", {}, el("span", { class: "badge " + (s.open || s.diffMin < 0 ? "no" : "ok") }, status)),
+      el("td", { class: "no-print" }, el("button", { type: "button", class: "secondary", onclick: () => openAttEdit(r.p, r.date) }, "Засах"))));
+  });
+  const tb = $("att-tot");
+  tb.replaceChildren(...attData.totals.map((t) => el("tr", {},
+    el("td", {}, t.p.full_name), el("td", {}, t.days), el("td", {}, fmtHM(t.worked)), el("td", {}, fmtHM(t.req)), el("td", {}, fmtHM(t.worked - t.req)))));
+  show("att-absent-wrap", single);
+  const ab = $("att-absent");
+  ab.replaceChildren(...absent.map((p) => el("div", { class: "doc-item" },
+    el("span", {}, p.full_name + (groupsOf(p).length ? " (" + groupsOf(p).join(", ") + ")" : "")),
+    el("button", { type: "button", class: "secondary no-print", onclick: () => openAttEdit(p, from) }, "Ирц нэмэх"))));
+  if (single && !absent.length) ab.append(el("p", { class: "muted" }, "Бүгд ирц бүртгэсэн."));
+  show("view-report", false); show("view-qr", false); show("view-daily", false);
+  show("view-att");
+  $("view-att").scrollIntoView({ behavior: "smooth" });
+}
+
+async function openAttEdit(p, date) {
+  attEditCtx = { p, date };
+  const { data, error } = await sb.from("attendance_events").select("*").eq("user_id", p.id).eq("work_date", date).eq("voided", false).order("at");
+  if (error) { setMsg("msg-global", translateError(error), "error"); return; }
+  $("att-edit-title").textContent = `Ирц засах: ${p.full_name}, ${date}`;
+  const box = $("att-edit-list");
+  box.replaceChildren();
+  if (!data.length) box.append(el("p", { class: "muted" }, "Энэ өдөр бүртгэл алга."));
+  for (const e of data) {
+    box.append(el("div", { class: "doc-item" },
+      el("span", {}, `${fmtTime(e.at)} · ${ATT_KINDS[e.kind]}` + (e.distance_m !== null && e.distance_m !== undefined ? ` · ${e.distance_m} м` : "") + (e.manual ? " · админ нэмсэн" : "") + (e.note ? " · " + e.note : "")),
+      el("button", { type: "button", class: "secondary", style: "color:#b00020", onclick: async () => {
+        if (!confirm("Энэ бүртгэлийг хүчингүй болгох уу?")) return;
+        const { error: e2 } = await sb.rpc("att_admin_void", { p_id: e.id });
+        if (e2) { setMsg("msg-global", translateError(e2), "error"); return; }
+        await openAttEdit(p, date);
+        if (attData) await showAttendance();
+      } }, "Хүчингүй болгох")));
+  }
+  show("att-edit");
+  $("att-edit").scrollIntoView({ behavior: "smooth" });
+}
+
+async function addAttEvent() {
+  if (!attEditCtx) return;
+  const t = $("att-edit-time").value;
+  if (!t) { setMsg("msg-global", "Цагаа сонгоно уу.", "error"); return; }
+  const { p, date } = attEditCtx;
+  const { error } = await sb.rpc("att_admin_add", { p_user: p.id, p_kind: $("att-edit-kind").value, p_at: `${date}T${t}:00+08:00`, p_note: $("att-edit-note").value });
+  if (error) { setMsg("msg-global", translateError(error), "error"); return; }
+  $("att-edit-note").value = "";
+  setMsg("msg-global", "Бүртгэл нэмэгдлээ.");
+  await openAttEdit(p, date);
+  await showAttendance();
+}
+
+function downloadAttCsv() {
+  if (!attData) return;
+  const lines = [["#", "Огноо", "Овог нэр", "Бүлэг", "Ирсэн", "Явсан", "Түр гарсан (мин)", "Ажилласан (мин)", "Шаардлагатай (мин)", "Зөрүү (мин)", "Төлөв"].map(csvCell).join(",")];
+  attData.rows.forEach((r, i) => lines.push([i + 1, r.date, r.p.full_name, groupsOf(r.p).join(", "), fmtTime(r.s.first), r.s.last ? fmtTime(r.s.last) : "", r.s.gapMin, r.s.workedMin ?? "", r.s.reqMin, r.s.diffMin ?? "", r.s.open ? "Явалтгүй" : (r.s.diffMin >= 0 ? "Хангасан" : "Дутуу")].map(csvCell).join(",")));
+  lines.push("");
+  lines.push(["Овог нэр", "Ажилласан өдөр", "Нийт ажилласан (мин)", "Шаардлагатай (мин)", "Зөрүү (мин)"].map(csvCell).join(","));
+  attData.totals.forEach((t) => lines.push([t.p.full_name, t.days, t.worked, t.req, t.worked - t.req].map(csvCell).join(",")));
+  const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: `habea-irts-${attData.from}_${attData.to}.csv` });
+  document.body.append(a); a.click(); a.remove();
 }
 
 async function deleteStaff(p, after) {
@@ -714,6 +837,14 @@ $("doc-kind").addEventListener("change", () => {
 $("report-date").addEventListener("change", () => currentReport && showReport(currentReport.doc, $("report-date").value));
 $("daily-date").value = todayLocal();
 $("btn-daily").addEventListener("click", showDaily);
+$("att-from").value = todayLocal();
+$("att-to").value = todayLocal();
+$("btn-att").addEventListener("click", showAttendance);
+$("btn-att-csv").addEventListener("click", downloadAttCsv);
+$("btn-att-print").addEventListener("click", () => window.print());
+$("btn-att-close").addEventListener("click", () => show("view-att", false));
+$("btn-att-add").addEventListener("click", addAttEvent);
+$("btn-att-edit-close").addEventListener("click", () => show("att-edit", false));
 $("btn-add-type").addEventListener("click", addExtraType);
 $("btn-del-type").addEventListener("click", delExtraType);
 $("btn-ex").addEventListener("click", showExtraReport);

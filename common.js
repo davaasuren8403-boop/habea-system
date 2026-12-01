@@ -357,3 +357,43 @@ function buildGroupChecks(container, selected) {
 function readGroupChecks(container) {
   return [...container.querySelectorAll("input:checked")].map((i) => i.value);
 }
+
+// ---- Ирц ----
+const ATT_LUNCH_MIN = 60; // цайны цаг автоматаар хасагдана
+const ATT_KINDS = { in: "Ирлээ", out_temp: "Түр гарлаа", back: "Буцаж ирлээ", out: "Явлаа" };
+
+function fmtHM(min) {
+  if (min === null || min === undefined) return "";
+  const s = min < 0 ? "-" : "";
+  const a = Math.abs(min);
+  return `${s}${Math.floor(a / 60)} ц ${String(a % 60).padStart(2, "0")} мин`;
+}
+
+// Нэг хүний нэг өдрийн бүртгэлээс ажилласан цагийг тооцно
+function attSummary(events, reqH) {
+  const ev = events.filter((e) => !e.voided).sort((a, b) => new Date(a.at) - new Date(b.at));
+  const res = { events: ev, first: null, last: null, open: false, gapMin: 0, workedMin: null, reqMin: Math.round((reqH || 8) * 60), diffMin: null, manual: ev.some((e) => e.manual) };
+  if (!ev.length) return res;
+  const inEv = ev.find((e) => e.kind === "in") || ev[0];
+  const outEv = [...ev].reverse().find((e) => e.kind === "out");
+  res.first = inEv.at;
+  let gapStart = null, gap = 0;
+  for (const e of ev) {
+    const t = new Date(e.at).getTime();
+    if (e.kind === "out_temp" && gapStart === null) gapStart = t;
+    else if (e.kind === "back" && gapStart !== null) { gap += t - gapStart; gapStart = null; }
+  }
+  if (outEv) {
+    const to = new Date(outEv.at).getTime();
+    if (gapStart !== null && to > gapStart) gap += to - gapStart;
+    res.last = outEv.at;
+    res.gapMin = Math.round(gap / 60000);
+    const span = to - new Date(inEv.at).getTime();
+    res.workedMin = Math.max(0, Math.round((span - gap) / 60000) - ATT_LUNCH_MIN);
+    res.diffMin = res.workedMin - res.reqMin;
+  } else {
+    res.open = true;
+    res.gapMin = Math.round(gap / 60000);
+  }
+  return res;
+}

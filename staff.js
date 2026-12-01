@@ -84,6 +84,7 @@ async function loadHome() {
   buildGroupChecks($("my-groups"), mine);
   $("my-groups-summary").textContent = "Миний ажлын бүлэг: " + (mine.join(", ") || "сонгоогүй") + " (өөрчлөх)";
   show("view-home");
+  loadAttendance();
   await loadMyDocs(r);
 }
 
@@ -526,3 +527,65 @@ $("btn-logout").addEventListener("click", async () => {
 });
 
 route();
+
+
+// ---- Ирц: ирлээ / түр гарлаа / буцаж ирлээ / явлаа ----
+function getPos() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error("Энэ утас байршил дэмжихгүй байна.")); return; }
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve(p.coords),
+      (e) => reject(new Error(e.code === 1 ? "Байршлын зөвшөөрлийг хөтөч дээр «Allow / Зөвшөөрөх» болгоно уу." : "Байршил авч чадсангүй. Гадаа эсвэл цонхны дэргэд дахин оролдоно уу.")),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+    );
+  });
+}
+
+async function loadAttendance() {
+  const { data, error } = await sb.from("attendance_events").select("*")
+    .eq("user_id", currentUser.id).eq("work_date", todayUB()).eq("voided", false).order("at");
+  if (error) { setMsg("att-msg", translateError(error), "error"); return; }
+  const evs = data || [];
+  const last = evs.length ? evs[evs.length - 1].kind : null;
+  const next = !last ? ["in"] : (last === "in" || last === "back") ? ["out_temp", "out"] : last === "out_temp" ? ["back"] : [];
+  const needConsent = !currentProfile.att_consent_at;
+  show("att-consent-wrap", needConsent);
+  const box = $("att-btns");
+  box.replaceChildren();
+  for (const k of next) {
+    const b = el("button", { type: "button", class: k === "out" || k === "out_temp" ? "secondary" : "" }, ATT_KINDS[k]);
+    b.addEventListener("click", () => punch(k, box));
+    box.append(b);
+  }
+  if (!next.length) box.append(el("span", { class: "muted" }, "Өнөөдрийн ирц дууссан."));
+  const list = $("att-list");
+  list.replaceChildren(...evs.map((e) => el("div", { class: "muted" }, fmtTime(e.at) + " · " + ATT_KINDS[e.kind] + (e.manual ? " (админ засасан)" : ""))));
+  const s = attSummary(evs, currentProfile.required_hours);
+  $("att-sum").textContent = s.workedMin !== null
+    ? `Ажилласан: ${fmtHM(s.workedMin)} (цайны ${ATT_LUNCH_MIN} мин хасагдсан, түр гарсан ${s.gapMin} мин). Шаардлагатай ${fmtHM(s.reqMin)}, зөрүү ${fmtHM(s.diffMin)}.`
+    : (evs.length ? "Ажил дуусаагүй байна. «Явлаа» дарахад өдрийн цаг тооцогдоно." : "");
+}
+
+async function punch(kind, box) {
+  setMsg("att-msg", "");
+  if (!currentProfile.att_consent_at && !$("att-consent").checked) {
+    setMsg("att-msg", "Эхлээд байршил шалгахыг зөвшөөрөх нүдийг тэмдэглэнэ үү.", "error");
+    return;
+  }
+  box.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  try {
+    setMsg("att-msg", "Байршил шалгаж байна...");
+    const pos = await getPos();
+    if (!currentProfile.att_consent_at) {
+      const { error: ce } = await sb.rpc("att_consent");
+      if (ce) throw ce;
+      currentProfile.att_consent_at = new Date().toISOString();
+    }
+    const { error } = await sb.rpc("att_punch", { p_kind: kind, p_lat: pos.latitude, p_lng: pos.longitude, p_acc: pos.accuracy || 0 });
+    if (error) throw error;
+    setMsg("att-msg", ATT_KINDS[kind] + ": бүртгэгдлээ.");
+  } catch (e) {
+    setMsg("att-msg", e.message || translateError(e), "error");
+  }
+  await loadAttendance();
+}

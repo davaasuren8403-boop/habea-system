@@ -176,6 +176,58 @@
       </div>
     </section>
 
+    <section class="card no-print">
+      <h2>Ирцийн тайлан</h2>
+      <p class="muted">Ирсэн, явсан цаг, түр гарсан хугацаа, цайны цагийг хасаж ажилласан цагийг тооцно. Нэг өдрийг харахдаа эхлэх, дуусах өдрөө ижил сонгоно.</p>
+      <div class="row">
+        <input id="att-from" type="date">
+        <input id="att-to" type="date">
+        <button id="btn-att" type="button">Тайлан гаргах</button>
+      </div>
+    </section>
+
+    <section id="view-att" class="card" hidden>
+      <h2 id="att-title"></h2>
+      <p id="att-summary" class="muted"></p>
+      <div class="row no-print">
+        <button id="btn-att-csv" type="button">CSV татах</button>
+        <button id="btn-att-print" type="button">Хэвлэх / PDF</button>
+        <button id="btn-att-close" class="secondary" type="button">Хаах</button>
+      </div>
+      <div style="overflow-x:auto; margin-top:12px">
+        <table>
+          <thead><tr><th>#</th><th>Огноо</th><th>Овог нэр</th><th>Бүлэг</th><th>Ирсэн</th><th>Явсан</th><th>Түр гарсан</th><th>Ажилласан</th><th>Шаардлагатай</th><th>Зөрүү</th><th>Төлөв</th><th class="no-print"></th></tr></thead>
+          <tbody id="att-body"></tbody>
+        </table>
+      </div>
+      <h3 style="margin-top:18px">Хугацааны нийт дүн</h3>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Овог нэр</th><th>Ажилласан өдөр</th><th>Нийт ажилласан</th><th>Шаардлагатай</th><th>Илүү / дутуу</th></tr></thead>
+          <tbody id="att-tot"></tbody>
+        </table>
+      </div>
+      <div id="att-absent-wrap">
+        <h3 style="margin-top:18px">Ирц бүртгээгүй ажилтнууд</h3>
+        <div id="att-absent"></div>
+      </div>
+    </section>
+
+    <section id="att-edit" class="card no-print" hidden>
+      <h2 id="att-edit-title"></h2>
+      <div id="att-edit-list"></div>
+      <div class="row">
+        <select id="att-edit-kind">
+          <option value="in">Ирлээ</option><option value="out_temp">Түр гарлаа</option>
+          <option value="back">Буцаж ирлээ</option><option value="out">Явлаа</option>
+        </select>
+        <input id="att-edit-time" type="time">
+        <input id="att-edit-note" type="text" placeholder="Тайлбар (заавал биш)">
+        <button id="btn-att-add" type="button">Бүртгэл нэмэх</button>
+        <button id="btn-att-edit-close" class="secondary" type="button">Хаах</button>
+      </div>
+    </section>
+
     <section id="view-daily" class="card" hidden>
       <h2 id="daily-title"></h2>
       <p id="daily-summary" class="muted"></p>

@@ -6,6 +6,9 @@
   <title>ХАБЭА зааварчилгаа</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#2f5d50">
+  <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
 <div class="wrap">
@@ -63,7 +66,18 @@
 
   <!-- Нүүр: миний зам, миний зааварчилгаанууд -->
   <section id="view-home" class="card" hidden>
-    <h2>Миний гэр–ажлын зам</h2>
+    <div id="att-card">
+      <h2>Өнөөдрийн ирц</h2>
+      <label class="check" id="att-consent-wrap" hidden>
+        <input id="att-consent" type="checkbox">
+        <span>Ирц бүртгэхдээ утасны байршил сургуулиас 150 м дотор эсэхийг шалгахыг зөвшөөрч байна. Зөвхөн үйлдлийн цаг, сургуулиас хэдэн метр зайтайг хадгална. Яг координат хадгалахгүй, байршлыг зөвхөн товч дарсан агшинд шалгана.</span>
+      </label>
+      <div class="row" id="att-btns"></div>
+      <div id="att-msg" class="msg" hidden></div>
+      <div id="att-list"></div>
+      <p id="att-sum" class="muted"></p>
+    </div>
+    <h2 style="margin-top:22px">Миний гэр–ажлын зам</h2>
     <p id="route-summary" class="muted"></p>
     <div class="row">
       <button id="btn-change-route" class="secondary" type="button">Маршрут өөрчлөх</button>
