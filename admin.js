@@ -252,7 +252,9 @@ async function showAttendance() {
     const [uid, date] = k.split("|");
     const p = people.get(uid);
     if (!p) continue;
-    rows.push({ p, date, s: attSummary(evs, p.required_hours, schedOf(p).lunch_min) });
+    const s0 = attSummary(evs, p.required_hours, schedOf(p).lunch_min);
+    if (isOffDay(p, date, holMap())) { s0.off = true; s0.reqMin = 0; if (s0.workedMin !== null) s0.diffMin = s0.workedMin; }
+    rows.push({ p, date, s: s0 });
   }
   rows.sort((a, b) => b.date.localeCompare(a.date) || a.p.full_name.localeCompare(b.p.full_name, "mn"));
   const totals = new Map();
@@ -271,7 +273,7 @@ async function showAttendance() {
   body.replaceChildren();
   rows.forEach((r, i) => {
     const s = r.s;
-    const status = s.open ? "Явалтгүй" : (s.diffMin >= 0 ? "Хангасан" : "Дутуу") + (s.manual ? " · засагдсан" : "");
+    const status = s.open ? "Явалтгүй" : (s.off ? "Амралтын өдөр ажилласан" : (s.diffMin >= 0 ? "Хангасан" : "Дутуу")) + (s.manual ? " · засагдсан" : "");
     body.append(el("tr", {},
       el("td", {}, i + 1), el("td", {}, r.date), el("td", {}, r.p.full_name), el("td", {}, groupsOf(r.p).join(", ")),
       el("td", {}, fmtTime(s.first)), el("td", {}, s.last ? fmtTime(s.last) : "—"),

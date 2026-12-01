@@ -13,6 +13,7 @@
     table.mt th.we, table.mt td.off { background: #eee; }
     table.mt td.late { background: #fff0b3; }
     table.mt td.abs { background: #ffd0d0; font-weight: 700; }
+    table.mt td.hol { background: #ffe0b2; }
     table.mt td.st { background: #d6e8ff; font-weight: 700; }
     .sign-line { display: flex; justify-content: space-between; gap: 20px; margin-top: 28px; flex-wrap: wrap; }
   </style>
@@ -194,6 +195,16 @@
     </section>
 
     <section class="card no-print">
+      <h2>Бүх нийтийн амралтын өдрүүд</h2>
+      <p class="muted">Эдгээр өдөр ажил амралт тул «ирээгүй» гэж тооцогдохгүй. Ажилласан бол бүх цаг нь «амралтын өдөр ажилласан (илүү цаг)» болж тайланд тусдаа гарна. Бямба, ням гарагт ажилласан цаг мөн ингэж тооцогдоно.</p>
+      <div class="row">
+        <input id="hol-date" type="date"><input id="hol-name" type="text" placeholder="Нэр, жишээ: Цагаан сар">
+        <button id="btn-hol-add" type="button">Нэмэх</button>
+      </div>
+      <div id="hol-list"></div>
+    </section>
+
+    <section class="card no-print">
       <h2>Ирцийн тохиргоо: ажлын байршлууд</h2>
       <p class="muted">Сургууль, дотуур байр зэрэг ирц бүртгэх газруудыг нэмнэ. Ажилтан зөвхөн өөрт оноосон байршлын (оноогоогүй бол аль ч байршлын) хэмжээнд ирц бүртгүүлнэ.</p>
       <div id="loc-list"></div>
@@ -283,7 +294,7 @@
       <div style="overflow-x:auto; margin-top:12px">
         <table class="mt"><thead id="mr-head"></thead><tbody id="mr-body"></tbody></table>
       </div>
-      <p class="muted" style="margin-top:8px">Тэмдэглэгээ: тоо = ажилласан цаг · <b>А</b> ирээгүй · <b>Ч</b> чөлөө · <b>Ө</b> өвчтэй · <b>Э</b> ээлжийн амралт · <b>Т</b> томилолт · <b>Б</b> бусад · шар = хоцорсон · «…» = явалтгүй · * = ажилласанд тооцсон төлөв</p>
+      <p class="muted" style="margin-top:8px">Тэмдэглэгээ: тоо = ажилласан цаг · <b>А</b> ирээгүй · <b>Ч</b> чөлөө · <b>Ө</b> өвчтэй · <b>Э</b> ээлжийн амралт · <b>Т</b> томилолт · <b>Б</b> бусад · улбар = бүх нийтийн амралт · шар = хоцорсон · «…» = явалтгүй · * = ажилласанд тооцсон төлөв</p>
       <div class="sign-line"><span>Тайлан гаргасан ХАБЭА ажилтан: ____________________</span><span>Захирал: ____________________</span></div>
     </section>
 
