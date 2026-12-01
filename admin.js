@@ -40,6 +40,7 @@ async function route() {
   }
   show("view-main");
   buildAudience();
+  await loadAttCfg();
   await loadStaff();
   await loadRoutes();
   await loadExtraTypes();
@@ -176,12 +177,13 @@ function buildAudience() {
 
 async function loadStaff() {
   const { data, error } = await sb
-    .from("profiles").select("id, full_name, position, staff_group, staff_groups, required_hours").eq("school_id", me.school_id).order("full_name");
+    .from("profiles").select("id, full_name, position, role, staff_group, staff_groups, required_hours, schedule_id, location_ids").eq("school_id", me.school_id).order("full_name");
   if (error) {
     setMsg("msg-global", translateError(error), "error");
     return;
   }
   staffCache = data;
+  buildStatusPeople();
   const { data: em } = await sb.rpc("staff_emails");
   const emailOf = new Map((em || []).map((r) => [r.id, r.email]));
   buildTargets();
@@ -219,7 +221,7 @@ async function loadStaff() {
         el("details", { style: "max-width:420px" }, summary,
           el("label", {}, "Овог нэр"), nameIn, el("label", {}, "Албан тушаал"), posIn, saveInfo,
           el("label", {}, "Өдөрт ажиллах цаг (багш 6–8, бусад 8)"), hrsIn, saveHrs,
-          el("label", {}, "Ажлын бүлэг"), box, save, delBtn(p)))
+          staffAttBlock(p), el("label", {}, "Ажлын бүлэг"), box, save, delBtn(p)))
     );
   }
 }
@@ -231,10 +233,12 @@ let attEditCtx = null;
 async function showAttendance() {
   const from = $("att-from").value || todayUB();
   const to = $("att-to").value || from;
-  const [pr, er] = await Promise.all([
-    sb.from("profiles").select("id, full_name, position, staff_group, staff_groups, required_hours").eq("school_id", me.school_id).order("full_name"),
-    sb.from("attendance_events").select("*").eq("school_id", me.school_id).eq("voided", false).gte("work_date", from).lte("work_date", to).order("at")
+  const [pr, er, sr] = await Promise.all([
+    sb.from("profiles").select("id, full_name, position, staff_group, staff_groups, required_hours, schedule_id").eq("school_id", me.school_id).order("full_name"),
+    sb.from("attendance_events").select("*").eq("school_id", me.school_id).eq("voided", false).gte("work_date", from).lte("work_date", to).order("at"),
+    sb.from("att_day_status").select("user_id, kind, day").eq("school_id", me.school_id).eq("voided", false).gte("day", from).lte("day", to)
   ]);
+  const stOf = new Map((sr.data || []).map((r) => [r.user_id + "|" + r.day, r.kind]));
   if (pr.error || er.error) { setMsg("msg-global", translateError(pr.error || er.error), "error"); return; }
   const people = new Map(pr.data.map((p) => [p.id, p]));
   const groups = new Map();
@@ -248,7 +252,7 @@ async function showAttendance() {
     const [uid, date] = k.split("|");
     const p = people.get(uid);
     if (!p) continue;
-    rows.push({ p, date, s: attSummary(evs, p.required_hours) });
+    rows.push({ p, date, s: attSummary(evs, p.required_hours, schedOf(p).lunch_min) });
   }
   rows.sort((a, b) => b.date.localeCompare(a.date) || a.p.full_name.localeCompare(b.p.full_name, "mn"));
   const totals = new Map();
@@ -259,10 +263,10 @@ async function showAttendance() {
     totals.set(r.p.id, t);
   }
   const single = from === to;
-  const absent = single ? pr.data.filter((p) => !rows.some((r) => r.p.id === p.id) && p.id !== me.id) : [];
+  const absent = single ? pr.data.filter((p) => !rows.some((r) => r.p.id === p.id) && p.id !== me.id && !stOf.has(p.id + "|" + from)) : [];
   attData = { from, to, rows, totals: [...totals.values()] };
   $("att-title").textContent = "Ирцийн тайлан: " + (single ? from : from + " – " + to);
-  $("att-summary").textContent = `${school ? school.name + ". " : ""}${new Set(rows.map((r) => r.p.id)).size} ажилтны бүртгэл. Цайны ${ATT_LUNCH_MIN} мин автоматаар хасагдсан.`;
+  $("att-summary").textContent = `${school ? school.name + ". " : ""}${new Set(rows.map((r) => r.p.id)).size} ажилтны бүртгэл. Цайны цагийг хуваарьт заасны дагуу хасна (багш, дотуур байрны үйлчлэгчид хасахгүй).`;
   const body = $("att-body");
   body.replaceChildren();
   rows.forEach((r, i) => {
@@ -286,7 +290,7 @@ async function showAttendance() {
     el("span", {}, p.full_name + (groupsOf(p).length ? " (" + groupsOf(p).join(", ") + ")" : "")),
     el("button", { type: "button", class: "secondary no-print", onclick: () => openAttEdit(p, from) }, "Ирц нэмэх"))));
   if (single && !absent.length) ab.append(el("p", { class: "muted" }, "Бүгд ирц бүртгэсэн."));
-  show("view-report", false); show("view-qr", false); show("view-daily", false);
+  show("view-report", false); show("view-qr", false); show("view-daily", false); show("view-month", false);
   show("view-att");
   $("view-att").scrollIntoView({ behavior: "smooth" });
 }

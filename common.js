@@ -370,7 +370,8 @@ function fmtHM(min) {
 }
 
 // Нэг хүний нэг өдрийн бүртгэлээс ажилласан цагийг тооцно
-function attSummary(events, reqH) {
+function attSummary(events, reqH, lunchMin) {
+  const lunch = lunchMin === undefined || lunchMin === null ? ATT_LUNCH_MIN : lunchMin;
   const ev = events.filter((e) => !e.voided).sort((a, b) => new Date(a.at) - new Date(b.at));
   const res = { events: ev, first: null, last: null, open: false, gapMin: 0, workedMin: null, reqMin: Math.round((reqH || 8) * 60), diffMin: null, manual: ev.some((e) => e.manual) };
   if (!ev.length) return res;
@@ -389,7 +390,7 @@ function attSummary(events, reqH) {
     res.last = outEv.at;
     res.gapMin = Math.round(gap / 60000);
     const span = to - new Date(inEv.at).getTime();
-    res.workedMin = Math.max(0, Math.round((span - gap) / 60000) - ATT_LUNCH_MIN);
+    res.workedMin = Math.max(0, Math.round((span - gap) / 60000) - lunch);
     res.diffMin = res.workedMin - res.reqMin;
   } else {
     res.open = true;

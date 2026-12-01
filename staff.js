@@ -552,10 +552,22 @@ function getPos() {
 }
 
 async function loadAttendance() {
-  const { data, error } = await sb.from("attendance_events").select("*")
-    .eq("user_id", currentUser.id).eq("work_date", todayUB()).eq("voided", false).order("at");
+  const [er, sr] = await Promise.all([
+    sb.from("attendance_events").select("*").eq("user_id", currentUser.id).gte("work_date", new Date(Date.now() + 8 * 3600e3 - 86400e3).toISOString().slice(0, 10)).eq("voided", false).order("at"),
+    sb.from("att_schedules").select("*").eq("school_id", currentProfile.school_id)
+  ]);
+  const { error } = er;
   if (error) { setMsg("att-msg", translateError(error), "error"); return; }
-  const evs = data || [];
+  const scs = sr.data || [];
+  const sch = scs.find((s) => s.id === currentProfile.schedule_id) || scs.find((s) => s.is_default) || null;
+  const all = er.data || [];
+  const today = todayUB();
+  let evs = all.filter((e) => e.work_date === today);
+  if (!evs.length && sch && sch.overnight) {
+    const yev = all.filter((e) => e.work_date !== today);
+    const yl = yev[yev.length - 1];
+    if (yl && yl.kind !== "out" && Date.now() - new Date(yl.at).getTime() < 16 * 3600e3) evs = yev;
+  }
   const last = evs.length ? evs[evs.length - 1].kind : null;
   const next = !last ? ["in"] : (last === "in" || last === "back") ? ["out_temp", "out"] : last === "out_temp" ? ["back"] : [];
   const needConsent = !currentProfile.att_consent_at;
@@ -570,9 +582,10 @@ async function loadAttendance() {
   if (!next.length) box.append(el("span", { class: "muted" }, "Өнөөдрийн ирц дууссан."));
   const list = $("att-list");
   list.replaceChildren(...evs.map((e) => el("div", { class: "muted" }, fmtTime(e.at) + " · " + ATT_KINDS[e.kind] + (e.manual ? " (админ засасан)" : ""))));
-  const s = attSummary(evs, currentProfile.required_hours);
+  const lunchMin = sch ? sch.lunch_min : ATT_LUNCH_MIN;
+  const s = attSummary(evs, currentProfile.required_hours, lunchMin);
   $("att-sum").textContent = s.workedMin !== null
-    ? `Ажилласан: ${fmtHM(s.workedMin)} (цайны ${ATT_LUNCH_MIN} мин хасагдсан, түр гарсан ${s.gapMin} мин). Шаардлагатай ${fmtHM(s.reqMin)}, зөрүү ${fmtHM(s.diffMin)}.`
+    ? `Ажилласан: ${fmtHM(s.workedMin)} (цайны ${lunchMin} мин хасагдсан, түр гарсан ${s.gapMin} мин). Шаардлагатай ${fmtHM(s.reqMin)}, зөрүү ${fmtHM(s.diffMin)}.`
     : (evs.length ? "Ажил дуусаагүй байна. «Явлаа» дарахад өдрийн цаг тооцогдоно." : "");
 }
 

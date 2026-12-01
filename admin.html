@@ -6,6 +6,16 @@
   <title>ХАБЭА админ</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
   <link rel="stylesheet" href="style.css">
+  <style>
+    table.mt { font-size: .78rem; border-collapse: collapse; }
+    table.mt th, table.mt td { padding: 3px 4px; text-align: center; border: 1px solid #ccc; white-space: nowrap; }
+    table.mt td.nm { text-align: left; }
+    table.mt th.we, table.mt td.off { background: #eee; }
+    table.mt td.late { background: #fff0b3; }
+    table.mt td.abs { background: #ffd0d0; font-weight: 700; }
+    table.mt td.st { background: #d6e8ff; font-weight: 700; }
+    .sign-line { display: flex; justify-content: space-between; gap: 20px; margin-top: 28px; flex-wrap: wrap; }
+  </style>
 </head>
 <body>
 <div class="wrap wide">
@@ -177,6 +187,46 @@
     </section>
 
     <section class="card no-print">
+      <h2>Ирцийн тохиргоо: ажлын хуваарь</h2>
+      <p class="muted">Нэг үндсэн хуваарь бүх хүнд үйлчилнэ. Тусдаа цагтай хүнд (жишээ нь дотуур байр, багш) өөр хуваарь үүсгээд «Ажилтнууд» хэсгээс сонгож өгнө. Ирэх цагаас «хүлээх минут»-ээс хойш ирвэл хоцорсонд тооцно.</p>
+      <div id="sch-list"></div>
+      <div class="row"><button id="btn-sch-add" class="secondary" type="button">+ Шинэ хуваарь нэмэх</button></div>
+    </section>
+
+    <section class="card no-print">
+      <h2>Ирцийн тохиргоо: ажлын байршлууд</h2>
+      <p class="muted">Сургууль, дотуур байр зэрэг ирц бүртгэх газруудыг нэмнэ. Ажилтан зөвхөн өөрт оноосон байршлын (оноогоогүй бол аль ч байршлын) хэмжээнд ирц бүртгүүлнэ.</p>
+      <div id="loc-list"></div>
+      <div class="row" style="margin:8px 0 0">
+        <input id="al-name" type="text" placeholder="Байршлын нэр, жишээ: Дотуур байр">
+        <input id="al-rad" type="number" min="30" max="1000" step="10" value="150" style="max-width:110px" title="Радиус (м)">
+        <button id="btn-al-me" class="secondary" type="button">📍 Миний одоогийн байршил</button>
+        <button id="btn-al-add" type="button">Байршил нэмэх</button>
+      </div>
+      <p class="muted">Газрын зураг дээр байршлын яг байрлалыг товшоод нэр, радиусаа (метр) бичиж «Байршил нэмэх» дарна.</p>
+      <div id="att-loc-map" class="map"></div>
+    </section>
+
+    <section class="card no-print">
+      <h2>Өдрийн төлөв (чөлөө, өвчтэй, ээлжийн амралт, томилолт)</h2>
+      <p class="muted">Ажилтнуудын өдрийг тэмдэглэнэ. Ажилласанд тооцох бол шаардлагатай цагийг бүрэн ажилласан гэж үзнэ; тооцохгүй бол тэр өдөр шаардлагаас хасагдана. Хоёуланд нь «ирээгүй» гэж тоологдохгүй.</p>
+      <label>Ажилтнууд <button id="ds-all" class="secondary" type="button" style="padding:2px 8px">Бүгдийг сонгох</button></label>
+      <div id="ds-people" class="groups"></div>
+      <div class="row">
+        <input id="ds-from" type="date"><input id="ds-to" type="date">
+        <select id="ds-kind">
+          <option value="leave">Чөлөө</option><option value="sick">Өвчтэй</option>
+          <option value="rest">Ээлжийн амралт</option><option value="trip">Томилолт</option><option value="other">Бусад</option>
+        </select>
+      </div>
+      <label class="check"><input id="ds-counts" type="checkbox"><span>Ажилласан цагт тооцох</span></label>
+      <input id="ds-note" type="text" placeholder="Тайлбар (заавал биш)">
+      <div class="row"><button id="btn-ds" type="button">Төлөв тэмдэглэх</button></div>
+      <h3 style="margin-top:14px">Сүүлд тэмдэглэсэн</h3>
+      <div id="ds-list"></div>
+    </section>
+
+    <section class="card no-print">
       <h2>Ирцийн тайлан</h2>
       <p class="muted">Ирсэн, явсан цаг, түр гарсан хугацаа, цайны цагийг хасаж ажилласан цагийг тооцно. Нэг өдрийг харахдаа эхлэх, дуусах өдрөө ижил сонгоно.</p>
       <div class="row">
@@ -211,6 +261,30 @@
         <h3 style="margin-top:18px">Ирц бүртгээгүй ажилтнууд</h3>
         <div id="att-absent"></div>
       </div>
+    </section>
+
+    <section class="card no-print">
+      <h2>Сарын нэгдсэн тайлан</h2>
+      <p class="muted">Мөр нь ажилтан, багана нь сарын өдрүүд. Ажилласан цаг, ирээгүй, хоцорсон, илүү/дутуу цагийг нэг хуудсанд гаргана.</p>
+      <div class="row">
+        <input id="mr-month" type="month">
+        <button id="btn-mr" type="button">Тайлан гаргах</button>
+      </div>
+    </section>
+
+    <section id="view-month" class="card" hidden>
+      <h2 id="mr-title"></h2>
+      <p id="mr-summary" class="muted"></p>
+      <div class="row no-print">
+        <button id="btn-mr-xlsx" type="button">Excel (.xlsx) татах</button>
+        <button id="btn-mr-print" type="button">PDF / хэвлэх</button>
+        <button id="btn-mr-close" class="secondary" type="button">Хаах</button>
+      </div>
+      <div style="overflow-x:auto; margin-top:12px">
+        <table class="mt"><thead id="mr-head"></thead><tbody id="mr-body"></tbody></table>
+      </div>
+      <p class="muted" style="margin-top:8px">Тэмдэглэгээ: тоо = ажилласан цаг · <b>А</b> ирээгүй · <b>Ч</b> чөлөө · <b>Ө</b> өвчтэй · <b>Э</b> ээлжийн амралт · <b>Т</b> томилолт · <b>Б</b> бусад · шар = хоцорсон · «…» = явалтгүй · * = ажилласанд тооцсон төлөв</p>
+      <div class="sign-line"><span>Тайлан гаргасан ХАБЭА ажилтан: ____________________</span><span>Захирал: ____________________</span></div>
     </section>
 
     <section id="att-edit" class="card no-print" hidden>
@@ -287,6 +361,8 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="common.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="att2.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>
