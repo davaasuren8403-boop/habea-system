@@ -85,6 +85,13 @@ async function loadHome() {
   $("my-groups-summary").textContent = "Миний ажлын бүлэг: " + (mine.join(", ") || "сонгоогүй") + " (өөрчлөх)";
   show("view-home");
   loadAttendance();
+  if (!window.__rqInit) {
+    window.__rqInit = true;
+    $("rq-from").value = todayUB();
+    $("rq-to").value = todayUB();
+    $("btn-rq").addEventListener("click", sendRequest);
+  }
+  loadRequests();
   await loadMyDocs(r);
 }
 
@@ -587,6 +594,35 @@ async function loadAttendance() {
   $("att-sum").textContent = s.workedMin !== null
     ? `Ажилласан: ${fmtHM(s.workedMin)} (цайны ${lunchMin} мин хасагдсан, түр гарсан ${s.gapMin} мин). Шаардлагатай ${fmtHM(s.reqMin)}, зөрүү ${fmtHM(s.diffMin)}.`
     : (evs.length ? "Ажил дуусаагүй байна. «Явлаа» дарахад өдрийн цаг тооцогдоно." : "");
+}
+
+async function loadRequests() {
+  const box = $("rq-list");
+  if (!box) return;
+  const { data } = await sb.from("att_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(10);
+  const K = { sick: "Өвчтэй", leave: "Чөлөө", rest: "Ээлжийн амралт", trip: "Томилолт", other: "Бусад" };
+  const S = { pending: "Хүлээгдэж буй", approved: "Зөвшөөрсөн", rejected: "Татгалзсан", cancelled: "Цуцалсан" };
+  box.replaceChildren(...(data || []).map((r) => {
+    const row = el("div", { class: "muted", style: "margin-top:6px" },
+      `${r.from_day}${r.to_day !== r.from_day ? " – " + r.to_day : ""} · ${K[r.kind]} · ${S[r.status]}`);
+    if (r.status === "pending") {
+      row.append(" ", el("button", { type: "button", class: "secondary", style: "padding:2px 8px", onclick: async () => {
+        await sb.rpc("att_request_cancel", { p_id: r.id });
+        await loadRequests();
+      } }, "Цуцлах"));
+    }
+    return row;
+  }));
+}
+
+async function sendRequest() {
+  const from = $("rq-from").value, to = $("rq-to").value || from;
+  if (!from) { setMsg("rq-msg", "Эхлэх өдрөө сонгоно уу.", "error"); return; }
+  const { error } = await sb.rpc("att_request_submit", { p_kind: $("rq-kind").value, p_from: from, p_to: to, p_note: $("rq-note").value });
+  if (error) { setMsg("rq-msg", translateError(error), "error"); return; }
+  $("rq-note").value = "";
+  setMsg("rq-msg", "Админд илгээгдлээ. Зөвшөөрсний дараа ирцэд тэмдэглэгдэнэ.");
+  await loadRequests();
 }
 
 async function punch(kind, box) {

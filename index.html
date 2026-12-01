@@ -76,6 +76,20 @@
       <div id="att-msg" class="msg" hidden></div>
       <div id="att-list"></div>
       <p id="att-sum" class="muted"></p>
+      <details id="rq-box" style="margin-top:10px">
+        <summary style="cursor:pointer;font-weight:600">Ажилдаа ирэх боломжгүй бол (өвчтэй, чөлөө, ээлжийн амралт, томилолт)</summary>
+        <label for="rq-kind">Төрөл</label>
+        <select id="rq-kind">
+          <option value="sick">Өвчтэй</option><option value="leave">Чөлөө</option>
+          <option value="rest">Ээлжийн амралт</option><option value="trip">Томилолт</option><option value="other">Бусад</option>
+        </select>
+        <div class="row"><div><label for="rq-from">Эхлэх өдөр</label><input id="rq-from" type="date"></div><div><label for="rq-to">Дуусах өдөр</label><input id="rq-to" type="date"></div></div>
+        <label for="rq-note">Шалтгаан (заавал бичнэ)</label>
+        <input id="rq-note" type="text" maxlength="300" placeholder="Жишээ: Хэнтий аймгийн эмнэлэгт, эсвэл Улаанбаатарт томилолтоор">
+        <div class="row"><button id="btn-rq" type="button">Админд илгээх</button></div>
+        <div id="rq-msg" class="msg" hidden></div>
+        <div id="rq-list"></div>
+      </details>
     </div>
     <h2 style="margin-top:22px">Миний гэр–ажлын зам</h2>
     <p id="route-summary" class="muted"></p>

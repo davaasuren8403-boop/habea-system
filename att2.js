@@ -217,6 +217,34 @@ async function useMyLocForAtt() {
   } catch (e) { setMsg("msg-global", e.message, "error"); }
 }
 
+// ---------- Ажилтнуудын хүсэлт ----------
+async function loadRequestsAdmin() {
+  const box = $("rq-admin");
+  if (!box) return;
+  const { data, error } = await sb.from("att_requests").select("*").eq("school_id", me.school_id).order("created_at", { ascending: false }).limit(30);
+  if (error) { setMsg("msg-global", translateError(error), "error"); return; }
+  const nm = new Map(staffCache.map((p) => [p.id, p.full_name]));
+  const S = { pending: "Хүлээгдэж буй", approved: "Зөвшөөрсөн", rejected: "Татгалзсан", cancelled: "Цуцалсан" };
+  box.replaceChildren();
+  if (!data.length) box.append(el("p", { class: "muted" }, "Хүсэлт алга."));
+  for (const r of data) {
+    const info = `${r.from_day}${r.to_day !== r.from_day ? " – " + r.to_day : ""} · ${nm.get(r.user_id) || "?"} · ${STATUS_KINDS[r.kind][0]} · ${r.note || ""}`;
+    if (r.status !== "pending") { box.append(el("div", { class: "doc-item" }, el("span", { class: "muted" }, `${info} · ${S[r.status]}`))); continue; }
+    const counts = el("input", { type: "checkbox" });
+    counts.checked = r.kind === "trip";
+    const decide = async (ok) => {
+      const { error: e2 } = await sb.rpc("att_request_decide", { p_id: r.id, p_approve: ok, p_counts: counts.checked });
+      if (e2) { setMsg("msg-global", translateError(e2), "error"); return; }
+      await loadRequestsAdmin(); await loadStatusList();
+    };
+    box.append(el("div", { class: "doc-item", style: "display:block" }, el("div", {}, info),
+      el("label", { class: "check" }, counts, el("span", {}, "Ажилласанд тооцох")),
+      el("div", { class: "row" },
+        el("button", { type: "button", onclick: () => decide(true) }, "Зөвшөөрөх"),
+        el("button", { type: "button", class: "secondary", onclick: () => decide(false) }, "Татгалзах"))));
+  }
+}
+
 // ---------- Өдрийн төлөв ----------
 function buildStatusPeople() {
   const box = $("ds-people");
@@ -226,6 +254,7 @@ function buildStatusPeople() {
     box.append(el("label", { class: "check" }, el("input", { type: "checkbox", value: p.id }), el("span", {}, p.full_name)));
   }
   loadStatusList();
+  loadRequestsAdmin();
 }
 
 async function saveStatus() {
