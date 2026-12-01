@@ -290,7 +290,7 @@ async function showMonth() {
     const sc = schById.get(p.schedule_id) || def;
     const startMin = toMin(sc.start_time), grace = sc.grace_min || 0;
     const reqMin = Math.round((p.required_hours || 8) * 60);
-    const r = { p, cells: [], ot: 0, worked: 0, req: 0, absent: 0, late: 0, lateMin: 0, stDays: 0, anyData: false };
+    const r = { p, cells: [], otWe: 0, otHol: 0, worked: 0, req: 0, absent: 0, late: 0, lateMin: 0, stDays: 0, anyData: false };
     for (let d = 1; d <= N; d++) {
       const date = `${ym}-${String(d).padStart(2, "0")}`;
       const isHol = hm.has(date);
@@ -302,7 +302,7 @@ async function showMonth() {
       if (st) { r.stDays++; r.anyData = true; }
       if (s) {
         r.anyData = true;
-        if (s.workedMin !== null) { if (!isWork) r.ot += s.workedMin; r.worked += s.workedMin; cell.t = String(hrs1(s.workedMin)); cell.v = hrs1(s.workedMin); }
+        if (s.workedMin !== null) { if (isHol) r.otHol += s.workedMin; else if (dows[d - 1] >= 6) r.otWe += s.workedMin; r.worked += s.workedMin; cell.t = String(hrs1(s.workedMin)); cell.v = hrs1(s.workedMin); }
         else { cell.t = "…"; }
         if (isWork && sc.track_late !== false) {
           const f = ubParts(s.first);
@@ -334,15 +334,15 @@ async function showMonth() {
   const th = (t, cls) => el("th", cls ? { class: cls } : {}, t);
   head.replaceChildren(el("tr", {}, th("#"), th("Овог нэр"),
     ...dows.map((w, i) => th(String(i + 1) + " " + DOW_NAMES[w - 1][0], w >= 6 || hm.has(`${ym}-${String(i + 1).padStart(2, "0")}`) ? "we" : "")),
-    th("Ажилласан цаг"), th("Шаардлагатай"), th("Ирээгүй"), th("Хоцорсон"), th("Төлөвт өдөр"), th("Амралтын өдөр ажилласан"), th("Илүү / дутуу")));
+    th("Ажилласан цаг"), th("Бямба, ням гарагт ажилласан"), th("Ирээгүй"), th("Хоцорсон"), th("Төлөвт өдөр"), th("Нийтээр амрах баярын өдөр ажилласан"), th("Илүү / дутуу")));
   const body = $("mr-body");
   body.replaceChildren();
   rows.forEach((r, i) => {
     body.append(el("tr", {},
       el("td", {}, i + 1), el("td", { class: "nm" }, r.p.full_name),
       ...r.cells.map((c) => el("td", c.cls ? { class: c.cls } : {}, c.t)),
-      el("td", {}, hrs1(r.worked)), el("td", {}, hrs1(r.req)), el("td", {}, r.absent || ""),
-      el("td", {}, r.late ? `${r.late} (${r.lateMin} мин)` : ""), el("td", {}, r.stDays || ""), el("td", {}, r.ot ? hrs1(r.ot) : ""),
+      el("td", {}, hrs1(r.worked)), el("td", {}, r.otWe ? hrs1(r.otWe) : ""), el("td", {}, r.absent || ""),
+      el("td", {}, r.late ? `${r.late} (${r.lateMin} мин)` : ""), el("td", {}, r.stDays || ""), el("td", {}, r.otHol ? hrs1(r.otHol) : ""),
       el("td", {}, (r.diff > 0 ? "+" : "") + hrs1(r.diff))));
   });
   ["view-att", "view-daily", "view-report", "view-qr", "view-extra"].forEach((id) => show(id, false));
@@ -366,7 +366,7 @@ async function downloadMonthXlsx() {
   ws.mergeCells(2, 1, 2, nCols);
   ws.getCell(2, 1).value = `Цайны цаг хуваарийн дагуу хасагдсан. Тэмдэглэгээ: тоо=ажилласан цаг, А=ирээгүй, Ч=чөлөө, Ө=өвчтэй, Э=ээлжийн амралт, Т=томилолт, Б=бусад, *=ажилласанд тооцсон, шар=хоцорсон.`;
   ws.getCell(2, 1).font = { italic: true, size: 9 };
-  const hdr = ["#", "Овог нэр", ...dows.map((w, i) => `${i + 1}\n${DOW_NAMES[w - 1]}`), "Ажилласан цаг", "Шаардлагатай", "Ирээгүй", "Хоцорсон", "Төлөвт өдөр", "Амралтын өдөр ажилласан", "Илүү/дутуу"];
+  const hdr = ["#", "Овог нэр", ...dows.map((w, i) => `${i + 1}\n${DOW_NAMES[w - 1]}`), "Ажилласан цаг", "Бямба, ням гарагт ажилласан", "Ирээгүй", "Хоцорсон", "Төлөвт өдөр", "Нийтээр амрах баярын өдөр ажилласан", "Илүү/дутуу"];
   const hr = ws.getRow(4);
   hdr.forEach((t, i) => { hr.getCell(i + 1).value = t; });
   hr.height = 32;
@@ -392,11 +392,11 @@ async function downloadMonthXlsx() {
     });
     const b = 3 + N;
     row.getCell(b).value = hrs1(r.worked);
-    row.getCell(b + 1).value = hrs1(r.req);
+    row.getCell(b + 1).value = r.otWe ? hrs1(r.otWe) : null;
     row.getCell(b + 2).value = r.absent || null;
     row.getCell(b + 3).value = r.late ? `${r.late} (${r.lateMin} мин)` : null;
     row.getCell(b + 4).value = r.stDays || null;
-    row.getCell(b + 5).value = r.ot ? hrs1(r.ot) : null;
+    row.getCell(b + 5).value = r.otHol ? hrs1(r.otHol) : null;
     row.getCell(b + 6).value = hrs1(r.diff);
     row.getCell(b + 6).font = { bold: true, color: { argb: r.diff < 0 ? "FFB00020" : "FF1F6F4A" } };
     row.eachCell({ includeEmpty: true }, (c, ci) => {
@@ -408,7 +408,7 @@ async function downloadMonthXlsx() {
   ws.getColumn(1).width = 4;
   ws.getColumn(2).width = 26;
   for (let d = 0; d < N; d++) ws.getColumn(3 + d).width = 4.6;
-  [13, 13, 9, 13, 11, 14, 12].forEach((w, i) => { ws.getColumn(3 + N + i).width = w; });
+  [13, 16, 9, 13, 11, 20, 12].forEach((w, i) => { ws.getColumn(3 + N + i).width = w; });
   const sr = 5 + rows.length + 2;
   ws.getCell(sr, 2).value = "Тайлан гаргасан ХАБЭА ажилтан: ____________________";
   ws.getCell(sr + 1, 2).value = "Захирал: ____________________";
