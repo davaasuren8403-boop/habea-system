@@ -531,14 +531,24 @@ route();
 
 // ---- Ирц: ирлээ / түр гарлаа / буцаж ирлээ / явлаа ----
 function getPos() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) { reject(new Error("Энэ утас байршил дэмжихгүй байна.")); return; }
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve(p.coords),
-      (e) => reject(new Error(e.code === 1 ? "Байршлын зөвшөөрлийг хөтөч дээр «Allow / Зөвшөөрөх» болгоно уу." : "Байршил авч чадсангүй. Гадаа эсвэл цонхны дэргэд дахин оролдоно уу.")),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
-    );
-  });
+  const once = (opts) => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition((p) => resolve(p.coords), reject, opts));
+  return (async () => {
+    if (!navigator.geolocation) throw new Error("Энэ хөтөч байршил дэмжихгүй байна. Chrome-оор нээнэ үү.");
+    let err;
+    // 1) нарийвчлалтай GPS, 2) сүлжээгээр (wifi/сүлжээний цамхаг) ойролцоо байршил, 3) сүүлийн мэдэгдэж буй байршил
+    for (const o of [
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 0 },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 }
+    ]) {
+      try { return await once(o); } catch (e) {
+        err = e;
+        if (e.code === 1) break; // зөвшөөрөл өгөөгүй
+      }
+    }
+    if (err && err.code === 1) throw new Error("Байршлын зөвшөөрөл хаалттай байна. Хөтчийн хаягийн хэсгийн цоожийг дарж «Байршил → Зөвшөөрөх» болгоно уу. Chrome-оор (QR уншигчийн цонхоор биш) нээнэ үү.");
+    throw new Error("Байршил авч чадсангүй. Утасныхаа «Байршил / Location»-ыг асааж, Chrome-оор нээгээд гадаа эсвэл цонхны дэргэд дахин оролдоно уу.");
+  })();
 }
 
 async function loadAttendance() {
