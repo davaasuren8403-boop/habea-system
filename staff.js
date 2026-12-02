@@ -510,8 +510,9 @@ $("form-auth").addEventListener("submit", onAuth);
 $("btn-forgot").addEventListener("click", async () => {
   const email = $("email").value.trim();
   if (!email) { setMsg("msg-auth", "Эхлээд имэйлээ бичнэ үү, дараа нь «Нууц үг мартсан» дарна уу.", "error"); return; }
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  setMsg("msg-auth", error ? translateError(error) : "Нууц үг шинэчлэх холбоосыг имэйлээр илгээлээ. Имэйлээ шалгана уу.", error ? "error" : undefined);
+  setMsg("msg-auth", "Илгээж байна...");
+  const { error } = await sb.functions.invoke("reset-password", { body: { email } });
+  setMsg("msg-auth", error ? "Илгээж чадсангүй. Түр хүлээгээд дахин оролдоно уу." : "Хэрэв энэ имэйл бүртгэлтэй бол нууц үг шинэчлэх холбоосыг илгээлээ. Имэйлээ (мөн «Спам» хавтас) шалгана уу. Холбоос 1 цагийн хугацаатай.", error ? "error" : undefined);
 });
 $("form-reset").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -533,7 +534,24 @@ $("btn-logout").addEventListener("click", async () => {
   await route();
 });
 
-route();
+(async () => {
+  const q = new URLSearchParams(location.search);
+  if (sb && q.get("type") === "recovery" && q.get("token_hash")) {
+    recovering = true;
+    const { error } = await sb.auth.verifyOtp({ token_hash: q.get("token_hash"), type: "recovery" });
+    history.replaceState(null, "", location.pathname);
+    hideViews();
+    if (error) {
+      recovering = false;
+      await route();
+      setMsg("msg-global", "Холбоос хүчингүй эсвэл хугацаа дууссан байна. «Нууц үг мартсан»-аар дахин авна уу.", "error");
+      return;
+    }
+    show("view-reset");
+    return;
+  }
+  route();
+})();
 
 
 // ---- Ирц: ирлээ / түр гарлаа / буцаж ирлээ / явлаа ----
