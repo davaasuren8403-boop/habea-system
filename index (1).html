@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ХАБЭА зааварчилгаа</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#2f5d50">
+  <link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>ХАБЭА зааварчилгаа</h1>
+    <button id="btn-logout" class="secondary" hidden>Гарах</button>
+  </header>
+
+  <div id="msg-global" class="msg" hidden></div>
+
+  <!-- Нэвтрэх / бүртгүүлэх -->
+  <section id="view-auth" class="card" hidden>
+    <div class="tabs">
+      <button id="tab-login" class="active" type="button">Нэвтрэх</button>
+      <button id="tab-register" type="button">Бүртгүүлэх</button>
+    </div>
+    <form id="form-auth">
+      <label for="email">Имэйл</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="password">Нууц үг</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="6" required>
+      <div class="row"><button id="btn-auth" type="submit">Нэвтрэх</button><button id="btn-forgot" class="secondary" type="button">Нууц үг мартсан</button></div>
+    </form>
+    <div id="msg-auth" class="msg" hidden></div>
+  </section>
+
+  <!-- Сургуульд нэгдэх (эхний удаа) -->
+  <section id="view-join" class="card" hidden>
+    <h2>Сургуульдаа нэгдэх</h2>
+    <p class="muted">Сургуулийн кодыг админаас авна. Энэ нь нэг удаа бөглөнө.</p>
+    <form id="form-join">
+      <label for="join-code">Сургуулийн код</label>
+      <input id="join-code" type="text" autocomplete="off" required>
+      <label for="join-name">Овог нэр</label>
+      <input id="join-name" type="text" autocomplete="name" required>
+      <label>Ажлын бүлэг: үндсэн ажил болон хааяа хийдэг ажлаа бүгдийг нь сонго (жишээ нь ээлжээр усны машин барьдаг, гар багаж ашигладаг бол «Усны машины жолооч», «Гар багаж ашиглах»-ыг мөн сонго)</label>
+      <div id="join-groups"></div>
+      <label for="join-position">Албан тушаал (заавал биш)</label>
+      <input id="join-position" type="text">
+      <div class="row"><button type="submit">Хадгалах</button></div>
+    </form>
+    <div id="msg-join" class="msg" hidden></div>
+  </section>
+
+  <!-- Шинэ нууц үг (имэйлийн холбоосоор орсон үед) -->
+  <section id="view-reset" class="card" hidden>
+    <h2>Шинэ нууц үг тохируулах</h2>
+    <form id="form-reset">
+      <label for="new-password">Шинэ нууц үг</label>
+      <input id="new-password" type="password" autocomplete="new-password" required minlength="6">
+      <div class="row"><button type="submit">Хадгалах</button></div>
+    </form>
+    <div id="msg-reset" class="msg" hidden></div>
+  </section>
+
+  <!-- Нүүр: миний зам, миний зааварчилгаанууд -->
+  <section id="view-home" class="card" hidden>
+    <div id="att-card">
+      <h2>Өнөөдрийн ирц</h2>
+      <label class="check" id="att-consent-wrap" hidden>
+        <input id="att-consent" type="checkbox">
+        <span>Ирц бүртгэхдээ утасны байршил сургуулиас 150 м дотор эсэхийг шалгахыг зөвшөөрч байна. Зөвхөн үйлдлийн цаг, сургуулиас хэдэн метр зайтайг хадгална. Яг координат хадгалахгүй, байршлыг зөвхөн товч дарсан агшинд шалгана.</span>
+      </label>
+      <div class="row" id="att-btns"></div>
+      <div id="att-msg" class="msg" hidden></div>
+      <div id="att-help" hidden></div>
+      <div id="att-list"></div>
+      <p id="att-sum" class="muted"></p>
+      <details id="rq-box" style="margin-top:10px">
+        <summary style="cursor:pointer;font-weight:600">Ажилдаа ирэх боломжгүй бол (өвчтэй, чөлөө, ээлжийн амралт, томилолт)</summary>
+        <label for="rq-kind">Төрөл</label>
+        <select id="rq-kind">
+          <option value="sick">Өвчтэй</option><option value="leave">Чөлөө</option>
+          <option value="rest">Ээлжийн амралт</option><option value="trip">Томилолт</option><option value="other">Бусад</option>
+        </select>
+        <div class="row"><div><label for="rq-from">Эхлэх өдөр</label><input id="rq-from" type="date"></div><div><label for="rq-to">Дуусах өдөр</label><input id="rq-to" type="date"></div></div>
+        <label for="rq-note">Шалтгаан (заавал бичнэ)</label>
+        <input id="rq-note" type="text" maxlength="300" placeholder="Жишээ: Хэнтий аймгийн эмнэлэгт, эсвэл Улаанбаатарт томилолтоор">
+        <div class="row"><button id="btn-rq" type="button">Админд илгээх</button></div>
+        <div id="rq-msg" class="msg" hidden></div>
+        <div id="rq-list"></div>
+      </details>
+    </div>
+    <h2 style="margin-top:22px">Миний гэр–ажлын зам</h2>
+    <p id="route-summary" class="muted"></p>
+    <div class="row">
+      <button id="btn-change-route" class="secondary" type="button">Маршрут өөрчлөх</button>
+    </div>
+    <details style="margin:10px 0">
+      <summary id="my-groups-summary" style="cursor:pointer"></summary>
+      <p class="muted">Давхар ажил хавсардаг бол бүх ажлаа сонгоно. Сонгосон бүлэг бүрийн зааварчилгаа танд ирнэ.</p>
+      <div id="my-groups"></div>
+      <div class="row"><button id="btn-save-groups" type="button">Бүлгээ хадгалах</button></div>
+    </details>
+    <h2 style="margin-top:22px">Миний зааварчилгаанууд</h2>
+    <div id="bundle-cta" hidden>
+      <button id="btn-bundle" type="button"></button>
+      <p class="muted">Бүх зааврыг дараалан уншаад нэг гарын үсгээр баталгаажуулна.</p>
+    </div>
+    <div id="my-docs"></div>
+    <div id="extra-wrap" hidden>
+      <h2 style="margin-top:22px">Бусад зааварчилгаа (төрлөө сонгоно)</h2>
+      <p class="muted">Нэмэлт, анхан шатны, урьдчилсан, давтан зэрэг зааварчилгааг хэрэгтэй үедээ төрлөөр нь сонгож уншаад гарын үсэг зурна. Ээлжит бус ажил (гар багаж, өндөрт ажиллах г.м) хийхээсээ өмнө эндээс авна.</p>
+      <div id="extra-docs"></div>
+    </div>
+  </section>
+
+  <!-- Хэд хэдэн зааврыг нэг дор унших, нэг гарын үсэг -->
+  <section id="view-bundle" class="card" hidden>
+    <button id="btn-bundle-back" class="secondary" type="button">← Нүүр рүү</button>
+    <h2>Өнөөдрийн зааварчилгаанууд</h2>
+    <p id="bundle-count" class="muted"></p>
+    <div id="bundle-docs"></div>
+    <div id="bundle-sign">
+      <label class="check">
+        <input id="bundle-agree" type="checkbox">
+        <span>Дээрх бүх зааварчилгаатай бүрэн танилцаж, ойлгосон.</span>
+      </label>
+      <label>Гарын үсэг (хуруугаараа зурна)</label>
+      <canvas id="bundle-pad" class="sign"></canvas>
+      <div class="row">
+        <button id="btn-bundle-clear" class="secondary" type="button">Арилгах</button>
+        <button id="btn-bundle-submit" type="button">Бүгдэд гарын үсэг зурах</button>
+      </div>
+      <div id="msg-bundle" class="msg" hidden></div>
+    </div>
+  </section>
+
+  <!-- Гэр–ажлын маршрут тохируулах -->
+  <section id="view-route" class="card" hidden>
+    <h2>Гэр–ажлын зам</h2>
+    <p class="muted">Нэг удаа тохируулна. Таны замд тохирсон ХАБЭА зааварчилгаа автоматаар гарна. Яг гэрийн хаяг хадгалагдахгүй, зөвхөн ойролцоо хороолол, зай, хугацаа хадгалагдана.</p>
+    <form id="form-route">
+      <label for="route-mode">Ажилдаа ямар хэлбэрээр явдаг вэ?</label>
+      <select id="route-mode">
+        <option value="walk">Явган</option>
+        <option value="car">Өөрийн машин</option>
+        <option value="bus">Нийтийн тээвэр</option>
+        <option value="bike">Дугуй</option>
+      </select>
+      <label for="route-search">Гэрийн хаяг, хашааны хаягаа бичээд хайх (заавал биш)</label>
+      <div class="row" style="margin:0 0 8px">
+        <input id="route-search" type="text" placeholder="Жишээ: Баянзүрх дүүрэг 13-р хороолол, 5-р байр эсвэл сум, баг, гудамж, хашааны дугаар">
+        <button id="btn-search" class="secondary" type="button">Хайх</button>
+      </div>
+      <div id="route-results" class="results"></div>
+      <div class="row" style="margin:0 0 8px">
+        <button id="btn-my-loc" class="secondary" type="button">📍 Миний одоогийн байршлыг ашиглах (гэртээ байхад)</button>
+      </div>
+      <p class="muted">Газрын зураг дээр <strong>гэрийнхээ байршлыг товшиж</strong> сонгоно. Ногоон цэг нь сургууль.</p>
+      <div id="map" class="map"></div>
+      <label class="check">
+        <input id="route-consent" type="checkbox">
+        <span>Миний замын мэдээлэл (тээврийн хэлбэр, ойролцоо байршил, зай, хугацаа) ХАБЭА зорилгоор сургуулийн админд харагдахыг зөвшөөрч байна.</span>
+      </label>
+      <div class="row">
+        <button id="btn-route-save" type="submit">Маршрут тооцоолж хадгалах</button>
+        <button id="btn-route-cancel" class="secondary" type="button" hidden>Болих</button>
+      </div>
+    </form>
+    <div id="msg-route" class="msg" hidden></div>
+  </section>
+
+  <!-- Зааварчилгаа + гарын үсэг -->
+  <section id="view-doc" class="card" hidden>
+    <button id="btn-back" class="secondary" type="button" hidden>← Нүүр рүү</button>
+    <h2 id="doc-title"></h2>
+    <p id="doc-meta" class="muted"></p>
+    <img id="doc-image" class="poster" alt="Зааварчилгааны постер" hidden>
+    <div id="doc-body" class="doc-body"></div>
+
+    <div id="sign-area">
+      <label class="check">
+        <input id="agree" type="checkbox">
+        <span>Дээрх зааварчилгаатай бүрэн танилцаж, ойлгосон.</span>
+      </label>
+      <label>Гарын үсэг (хуруугаараа зурна)</label>
+      <canvas id="sign" class="sign"></canvas>
+      <div class="row">
+        <button id="btn-clear" class="secondary" type="button">Арилгах</button>
+        <button id="btn-submit" type="button">Гарын үсэг зурах</button>
+      </div>
+      <div id="msg-sign" class="msg" hidden></div>
+    </div>
+
+    <div id="signed-area" hidden>
+      <div class="msg">Та энэ зааварт гарын үсэг зурсан байна. <span id="signed-at"></span></div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="staff.js"></script>
+</body>
+</html>
