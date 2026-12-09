@@ -645,7 +645,7 @@ async function loadRequests() {
   const box = $("rq-list");
   if (!box) return;
   const { data } = await sb.from("att_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(10);
-  const K = { sick: "Өвчтэй", leave: "Чөлөө", rest: "Ээлжийн амралт", trip: "Томилолт", other: "Бусад" };
+  const K = { sick: "Өвчтэй", sick_note: "Өвчтэй (листтэй)", leave: "Чөлөө", leave_unpaid: "Чөлөө (цалингүй)", rest: "Ээлжийн амралт", trip: "Томилолт", other: "Бусад" };
   const S = { pending: "Хүлээгдэж буй", approved: "Зөвшөөрсөн", rejected: "Татгалзсан", cancelled: "Цуцалсан" };
   box.replaceChildren(...(data || []).map((r) => {
     const row = el("div", { class: "muted", style: "margin-top:6px" },

@@ -9,14 +9,21 @@ let alLayer = null;
 
 const DOW_NAMES = ["Да", "Мя", "Лх", "Пү", "Ба", "Бя", "Ня"]; // ISO 1..7
 const STATUS_KINDS = {
-  leave: ["Чөлөө", "Ч"], sick: ["Өвчтэй", "Ө"], rest: ["Ээлжийн амралт", "Э"], trip: ["Томилолт", "Т"], other: ["Бусад", "Б"]
+  leave: ["Цалинтай чөлөө", "Ч"], leave_unpaid: ["Цалингүй чөлөө", "Ц"], sick_note: ["Өвчтэй (листтэй)", "Ө"], sick: ["Өвчтэй (листгүй)", "Ө"],
+  rest: ["Ээлжийн амралт", "Э"], trip: ["Томилолт", "Т"], other: ["Бусад", "Б"]
 };
+// Цалинтай чөлөө, листтэй өвчтэй: цаг хасагдахгүй (ажилласанд тооцогдоно). Цалингүй чөлөө, листгүй өвчтэй: хасагдана.
+const PAID_KINDS = ["leave", "sick_note"];
+const UNPAID_KINDS = ["leave_unpaid", "sick"];
+const ABSENT_KINDS = [...PAID_KINDS, ...UNPAID_KINDS];
 function schedOf(p) {
   return attSchedules.find((s) => s.id === p.schedule_id) || attSchedules.find((s) => s.is_default) || { lunch_min: ATT_LUNCH_MIN, days: [1, 2, 3, 4, 5], start_time: "09:00", grace_min: 5, track_late: true };
 }
 const hh = (t) => String(t || "09:00").slice(0, 5);
 const toMin = (t) => { const [h, m] = hh(t).split(":").map(Number); return h * 60 + (m || 0); };
 const hrs1 = (min) => Math.round(min / 6) / 10;
+// Минутыг 60-аас дээш болбол цаг руу шилжүүлж харуулна: 45 -> "45 мин", 93 -> "1 цаг 33 мин", 120 -> "2 цаг"
+const fmtMin = (min) => { const m = Math.round(min); if (m < 60) return m + " мин"; const h = Math.floor(m / 60), r = m % 60; return r ? `${h} цаг ${r} мин` : `${h} цаг`; };
 
 async function loadAttCfg() {
   const [s, l, hq] = await Promise.all([
@@ -228,16 +235,30 @@ async function loadRequestsAdmin() {
   box.replaceChildren();
   if (!data.length) box.append(el("p", { class: "muted" }, "Хүсэлт алга."));
   for (const r of data) {
-    const info = `${r.from_day}${r.to_day !== r.from_day ? " – " + r.to_day : ""} · ${nm.get(r.user_id) || "?"} · ${STATUS_KINDS[r.kind][0]} · ${r.note || ""}`;
+    const isSick = r.kind === "sick" || r.kind === "sick_note";
+    const isLeave = r.kind === "leave" || r.kind === "leave_unpaid";
+    const needPick = isSick || isLeave; // өвчтэй: лист, чөлөө: цалин - админ өөрөө сонгоно
+    const kindLabel = r.status === "pending" && isSick ? "Өвчтэй" : r.status === "pending" && isLeave ? "Чөлөө" : STATUS_KINDS[r.kind][0];
+    const info = `${r.from_day}${r.to_day !== r.from_day ? " – " + r.to_day : ""} · ${nm.get(r.user_id) || "?"} · ${kindLabel} · ${r.note || ""}`;
     if (r.status !== "pending") { box.append(el("div", { class: "doc-item" }, el("span", { class: "muted" }, `${info} · ${S[r.status]}`))); continue; }
     const counts = el("input", { type: "checkbox" });
     counts.checked = r.kind === "trip";
+    // Өвчтэй хүсэлтэд листтэй эсэхийг админ өөрөө сонгоно
+    const lst = isSick
+      ? el("select", {}, el("option", { value: "" }, "Лист: сонгоно уу"), el("option", { value: "sick_note" }, "Листтэй (цаг хасагдахгүй)"), el("option", { value: "sick" }, "Листгүй (цаг хасагдана)"))
+      : el("select", {}, el("option", { value: "" }, "Цалин: сонгоно уу"), el("option", { value: "leave" }, "Цалинтай чөлөө (цаг хасагдахгүй)"), el("option", { value: "leave_unpaid" }, "Цалингүй чөлөө (цаг хасагдана)"));
     const decide = async (ok) => {
-      const { error: e2 } = await sb.rpc("att_request_decide", { p_id: r.id, p_approve: ok, p_counts: counts.checked });
+      const args = { p_id: r.id, p_approve: ok, p_counts: counts.checked };
+      if (ok && needPick) {
+        if (!lst.value) { setMsg("msg-global", isSick ? "Өвчтэй хүсэлтийг зөвшөөрөхийн өмнө листтэй эсэхийг сонгоно уу." : "Чөлөөний хүсэлтийг зөвшөөрөхийн өмнө цалинтай эсэхийг сонгоно уу.", "error"); return; }
+        args.p_kind = lst.value;
+      }
+      const { error: e2 } = await sb.rpc("att_request_decide", args);
       if (e2) { setMsg("msg-global", translateError(e2), "error"); return; }
       await loadRequestsAdmin(); await loadStatusList();
     };
     box.append(el("div", { class: "doc-item", style: "display:block" }, el("div", {}, info),
+      ...(needPick ? [lst] : []),
       el("label", { class: "check" }, counts, el("span", {}, "Ажилласанд тооцох")),
       el("div", { class: "row" },
         el("button", { type: "button", onclick: () => decide(true) }, "Зөвшөөрөх"),
@@ -319,7 +340,7 @@ async function showMonth() {
     const sc = schById.get(p.schedule_id) || def;
     const startMin = toMin(sc.start_time), grace = sc.grace_min || 0;
     const reqMin = Math.round((p.required_hours || 8) * 60);
-    const r = { p, cells: [], otWe: 0, otHol: 0, worked: 0, req: 0, absent: 0, late: 0, lateMin: 0, stDays: 0, anyData: false };
+    const r = { p, cells: [], otWe: 0, otHol: 0, worked: 0, req: 0, absent: 0, late: 0, lateMin: 0, stDays: 0, anyData: false, monthDays: 0, workedDays: 0, incomplete: 0, reqMin };
     for (let d = 1; d <= N; d++) {
       const date = `${ym}-${String(d).padStart(2, "0")}`;
       const isHol = hm.has(date);
@@ -328,21 +349,28 @@ async function showMonth() {
       const st = stMap.get(p.id + "|" + date);
       const s = evs ? attSummary(evs, p.required_hours, sc.lunch_min) : null;
       const cell = { t: "", cls: "", v: null };
+      if (isWork) r.monthDays++; // сарын нийт ажиллавал зохих өдөр (бямба, ням, баярыг хассан)
       if (st) { r.stDays++; r.anyData = true; }
       if (s) {
         r.anyData = true;
-        if (s.workedMin !== null) { if (isHol) r.otHol += s.workedMin; else if (dows[d - 1] >= 6) r.otWe += s.workedMin; r.worked += s.workedMin; cell.t = String(hrs1(s.workedMin)); cell.v = hrs1(s.workedMin); }
+        if (s.workedMin !== null) { if (isHol) r.otHol += s.workedMin; else if (dows[d - 1] >= 6) r.otWe += s.workedMin; r.worked += s.workedMin; r.workedDays++; cell.t = String(hrs1(s.workedMin)); cell.v = hrs1(s.workedMin); }
         else { cell.t = "…"; }
         if (isWork && sc.track_late !== false) {
           const f = ubParts(s.first);
           const fm = Number(f.hour) * 60 + Number(f.minute);
           if (fm > startMin + grace) { r.late++; r.lateMin += fm - startMin; cell.cls = "late"; }
         }
-        if (isWork && !(st && !st.counts)) r.req += reqMin;
+        // Гарсан цаг бүртгээгүй өнгөрсөн өдөр = "бүртгэл дутуу" (Д). Өнөөдөр бол ажил үргэлжилж байгаа тул хараахан тооцохгүй.
+        const openToday = s.workedMin === null && date === today;
+        if (s.workedMin === null && date < today) { cell.t = "Д"; cell.cls = "inc"; r.incomplete++; }
+        if (isWork && !(st && !st.counts) && !openToday) r.req += reqMin;
       } else if (st) {
-        cell.t = STATUS_KINDS[st.kind][1] + (st.counts ? "*" : "");
+        const paid = PAID_KINDS.includes(st.kind);
+        cell.t = STATUS_KINDS[st.kind][1] + (paid || st.counts ? "*" : "");
         cell.cls = "st";
-        if (isWork && st.counts) { r.worked += reqMin; r.req += reqMin; }
+        if (isWork && ABSENT_KINDS.includes(st.kind)) r.absent++; // чөлөө, өвчтэй өдөр "Ирээгүй" тоонд орно
+        if (isWork && (paid || st.counts)) { r.worked += reqMin; r.req += reqMin; }
+        else if (isWork && UNPAID_KINDS.includes(st.kind) && date <= today) { r.req += reqMin; } // цалингүй, листгүй: дутагдалд орно
       } else if (isWork && date < today) {
         r.absent++; r.req += reqMin; cell.t = "А"; cell.cls = "abs";
       } else if (!isWork) {
@@ -363,15 +391,15 @@ async function showMonth() {
   const th = (t, cls) => el("th", cls ? { class: cls } : {}, t);
   head.replaceChildren(el("tr", {}, th("#"), th("Овог нэр"),
     ...dows.map((w, i) => th(String(i + 1) + " " + DOW_NAMES[w - 1][0], w >= 6 || hm.has(`${ym}-${String(i + 1).padStart(2, "0")}`) ? "we" : "")),
-    th("Ажилласан цаг"), th("Бямба, ням гарагт ажилласан"), th("Ирээгүй"), th("Хоцорсон"), th("Төлөвт өдөр"), th("Нийтээр амрах баярын өдөр ажилласан"), th("Илүү / дутуу")));
+    th("Ажиллавал зохих өдөр"), th("Ажиллавал зохих цаг"), th("Ажилласан өдөр"), th("Ажилласан цаг"), th("Бямба, ням гарагт ажилласан"), th("Ирээгүй"), th("Бүртгэл дутуу"), th("Хоцорсон"), th("Төлөвт өдөр"), th("Нийтээр амрах баярын өдөр ажилласан"), th("Илүү / дутуу")));
   const body = $("mr-body");
   body.replaceChildren();
   rows.forEach((r, i) => {
     body.append(el("tr", {},
       el("td", {}, i + 1), el("td", { class: "nm" }, r.p.full_name),
       ...r.cells.map((c) => el("td", c.cls ? { class: c.cls } : {}, c.t)),
-      el("td", {}, hrs1(r.worked)), el("td", {}, r.otWe ? hrs1(r.otWe) : ""), el("td", {}, r.absent || ""),
-      el("td", {}, r.late ? `${r.late} (${r.lateMin} мин)` : ""), el("td", {}, r.stDays || ""), el("td", {}, r.otHol ? hrs1(r.otHol) : ""),
+      el("td", {}, r.monthDays), el("td", {}, hrs1(r.monthDays * r.reqMin)), el("td", {}, r.workedDays), el("td", {}, hrs1(r.worked)), el("td", {}, r.otWe ? hrs1(r.otWe) : ""), el("td", {}, r.absent || ""), el("td", {}, r.incomplete || ""),
+      el("td", {}, r.late ? `${r.late} (${fmtMin(r.lateMin)})` : ""), el("td", {}, r.stDays || ""), el("td", {}, r.otHol ? hrs1(r.otHol) : ""),
       el("td", {}, (r.diff > 0 ? "+" : "") + hrs1(r.diff))));
   });
   ["view-att", "view-daily", "view-report", "view-qr", "view-extra"].forEach((id) => show(id, false));
@@ -388,14 +416,14 @@ async function downloadMonthXlsx() {
     views: [{ state: "frozen", xSplit: 2, ySplit: 4 }],
     pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
   });
-  const nCols = 2 + N + 7;
+  const nCols = 2 + N + 11;
   ws.mergeCells(1, 1, 1, nCols);
   ws.getCell(1, 1).value = `${school ? school.name : ""} · ${Y} оны ${M}-р сарын ирцийн нэгдсэн тайлан`;
   ws.getCell(1, 1).font = { bold: true, size: 14 };
   ws.mergeCells(2, 1, 2, nCols);
-  ws.getCell(2, 1).value = `Цайны цаг хуваарийн дагуу хасагдсан. Тэмдэглэгээ: тоо=ажилласан цаг, А=ирээгүй, Ч=чөлөө, Ө=өвчтэй, Э=ээлжийн амралт, Т=томилолт, Б=бусад, *=ажилласанд тооцсон, шар=хоцорсон.`;
+  ws.getCell(2, 1).value = `Цайны цаг хуваарийн дагуу хасагдсан. Тэмдэглэгээ: тоо=ажилласан цаг, А=ирээгүй, Ч=цалинтай чөлөө, Ц=цалингүй чөлөө, Ө=өвчтэй, Э=ээлжийн амралт, Т=томилолт, Б=бусад, *=ажилласанд тооцсон (цаг хасагдахгүй), шар=хоцорсон, Д=гарсан цаг бүртгээгүй (бүртгэл дутуу).`;
   ws.getCell(2, 1).font = { italic: true, size: 9 };
-  const hdr = ["#", "Овог нэр", ...dows.map((w, i) => `${i + 1}\n${DOW_NAMES[w - 1]}`), "Ажилласан цаг", "Бямба, ням гарагт ажилласан", "Ирээгүй", "Хоцорсон", "Төлөвт өдөр", "Нийтээр амрах баярын өдөр ажилласан", "Илүү/дутуу"];
+  const hdr = ["#", "Овог нэр", ...dows.map((w, i) => `${i + 1}\n${DOW_NAMES[w - 1]}`), "Ажиллавал зохих өдөр", "Ажиллавал зохих цаг", "Ажилласан өдөр", "Ажилласан цаг", "Бямба, ням гарагт ажилласан", "Ирээгүй", "Бүртгэл дутуу", "Хоцорсон", "Төлөвт өдөр", "Нийтээр амрах баярын өдөр ажилласан", "Илүү/дутуу"];
   const hr = ws.getRow(4);
   hdr.forEach((t, i) => { hr.getCell(i + 1).value = t; });
   hr.height = 32;
@@ -408,7 +436,7 @@ async function downloadMonthXlsx() {
     c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     c.border = border;
   });
-  const colors = { late: "FFFFF0B3", abs: "FFFFD0D0", st: "FFD6E8FF", off: "FFEEEEEE", hol: "FFFFE0B2" };
+  const colors = { late: "FFFFF0B3", abs: "FFFFD0D0", inc: "FFFFCC80", st: "FFD6E8FF", off: "FFEEEEEE", hol: "FFFFE0B2" };
   rows.forEach((r, i) => {
     const row = ws.getRow(5 + i);
     row.getCell(1).value = i + 1;
@@ -417,17 +445,21 @@ async function downloadMonthXlsx() {
       const cell = row.getCell(3 + j);
       cell.value = c.v !== null ? c.v : (c.t || null);
       if (c.cls) cell.fill = fill(colors[c.cls]);
-      if (c.cls === "abs") cell.font = { bold: true, color: { argb: "FFB00020" } };
+      if (c.cls === "abs" || c.cls === "inc") cell.font = { bold: true, color: { argb: "FFB00020" } };
     });
     const b = 3 + N;
-    row.getCell(b).value = hrs1(r.worked);
-    row.getCell(b + 1).value = r.otWe ? hrs1(r.otWe) : null;
-    row.getCell(b + 2).value = r.absent || null;
-    row.getCell(b + 3).value = r.late ? `${r.late} (${r.lateMin} мин)` : null;
-    row.getCell(b + 4).value = r.stDays || null;
-    row.getCell(b + 5).value = r.otHol ? hrs1(r.otHol) : null;
-    row.getCell(b + 6).value = hrs1(r.diff);
-    row.getCell(b + 6).font = { bold: true, color: { argb: r.diff < 0 ? "FFB00020" : "FF1F6F4A" } };
+    row.getCell(b).value = r.monthDays;
+    row.getCell(b + 1).value = hrs1(r.monthDays * r.reqMin);
+    row.getCell(b + 2).value = r.workedDays;
+    row.getCell(b + 3).value = hrs1(r.worked);
+    row.getCell(b + 4).value = r.otWe ? hrs1(r.otWe) : null;
+    row.getCell(b + 5).value = r.absent || null;
+    row.getCell(b + 6).value = r.incomplete || null;
+    row.getCell(b + 7).value = r.late ? `${r.late} (${fmtMin(r.lateMin)})` : null;
+    row.getCell(b + 8).value = r.stDays || null;
+    row.getCell(b + 9).value = r.otHol ? hrs1(r.otHol) : null;
+    row.getCell(b + 10).value = hrs1(r.diff);
+    row.getCell(b + 10).font = { bold: true, color: { argb: r.diff < 0 ? "FFB00020" : "FF1F6F4A" } };
     row.eachCell({ includeEmpty: true }, (c, ci) => {
       if (ci > nCols) return;
       c.border = border;
@@ -437,7 +469,7 @@ async function downloadMonthXlsx() {
   ws.getColumn(1).width = 4;
   ws.getColumn(2).width = 26;
   for (let d = 0; d < N; d++) ws.getColumn(3 + d).width = 4.6;
-  [13, 16, 9, 13, 11, 20, 12].forEach((w, i) => { ws.getColumn(3 + N + i).width = w; });
+  [12, 12, 12, 12, 16, 9, 11, 18, 11, 20, 12].forEach((w, i) => { ws.getColumn(3 + N + i).width = w; });
   const sr = 5 + rows.length + 2;
   ws.getCell(sr, 2).value = "Тайлан гаргасан ХАБЭА ажилтан: ____________________";
   ws.getCell(sr + 1, 2).value = "Захирал: ____________________";

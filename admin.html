@@ -13,6 +13,7 @@
     table.mt th.we, table.mt td.off { background: #eee; }
     table.mt td.late { background: #fff0b3; }
     table.mt td.abs { background: #ffd0d0; font-weight: 700; }
+    table.mt td.inc { background: #ffcc80; font-weight: 700; }
     table.mt td.hol { background: #ffe0b2; }
     table.mt td.st { background: #d6e8ff; font-weight: 700; }
     .sign-line { display: flex; justify-content: space-between; gap: 20px; margin-top: 28px; flex-wrap: wrap; }
@@ -232,7 +233,8 @@
       <div class="row">
         <input id="ds-from" type="date"><input id="ds-to" type="date">
         <select id="ds-kind">
-          <option value="leave">Чөлөө</option><option value="sick">Өвчтэй</option>
+          <option value="leave">Цалинтай чөлөө</option><option value="leave_unpaid">Цалингүй чөлөө</option>
+          <option value="sick_note">Өвчтэй (листтэй)</option><option value="sick">Өвчтэй (листгүй)</option>
           <option value="rest">Ээлжийн амралт</option><option value="trip">Томилолт</option><option value="other">Бусад</option>
         </select>
       </div>
