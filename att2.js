@@ -349,11 +349,12 @@ async function showMonth() {
       const st = stMap.get(p.id + "|" + date);
       const s = evs ? attSummary(evs, p.required_hours, sc.lunch_min) : null;
       const cell = { t: "", cls: "", v: null };
-      if (isWork) r.monthDays++; // сарын нийт ажиллавал зохих өдөр (бямба, ням, баярыг хассан)
+      if (dows[d - 1] <= 5 && !isHol) r.monthDays++; // сарын ажиллавал зохих өдөр: бүх ажилтанд адил (даваа-баасан, баярыг хассан)
       if (st) { r.stDays++; r.anyData = true; }
       if (s) {
         r.anyData = true;
-        if (s.workedMin !== null) { if (isHol) r.otHol += s.workedMin; else if (dows[d - 1] >= 6) r.otWe += s.workedMin; r.worked += s.workedMin; r.workedDays++; cell.t = String(hrs1(s.workedMin)); cell.v = hrs1(s.workedMin); }
+        r.workedDays++; // ирсэн бүртгэлтэй өдөр бүр (гарах цаг дутуу, бямба, ням, баярын ажил ч) ажилласан өдөрт орно
+        if (s.workedMin !== null) { if (isHol) r.otHol += s.workedMin; else if (dows[d - 1] >= 6) r.otWe += s.workedMin; r.worked += s.workedMin; cell.t = String(hrs1(s.workedMin)); cell.v = hrs1(s.workedMin); }
         else { cell.t = "…"; }
         if (isWork && sc.track_late !== false) {
           const f = ubParts(s.first);
