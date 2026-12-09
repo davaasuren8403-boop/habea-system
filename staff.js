@@ -634,8 +634,9 @@ async function loadAttendance() {
   if (!next.length) box.append(el("span", { class: "muted" }, "Өнөөдрийн ирц дууссан."));
   const list = $("att-list");
   list.replaceChildren(...evs.map((e) => el("div", { class: "muted" }, fmtTime(e.at) + " · " + ATT_KINDS[e.kind] + (e.manual ? " (админ засасан)" : ""))));
-  const lunchMin = sch ? sch.lunch_min : ATT_LUNCH_MIN;
-  const s = attSummary(evs, currentProfile.required_hours, lunchMin);
+  const dd = sch ? schedDay(sch, new Date((evs.length ? evs[0].work_date : todayUB()) + "T00:00:00Z").getUTCDay() || 7, currentProfile.required_hours) : null;
+  const lunchMin = dd ? dd.lunch : ATT_LUNCH_MIN;
+  const s = attSummary(evs, dd ? dd.reqMin / 60 : currentProfile.required_hours, lunchMin);
   $("att-sum").textContent = s.workedMin !== null
     ? `Ажилласан: ${fmtHM(s.workedMin)} (цайны ${lunchMin} мин хасагдсан, түр гарсан ${s.gapMin} мин). Шаардлагатай ${fmtHM(s.reqMin)}, зөрүү ${fmtHM(s.diffMin)}.`
     : (evs.length ? "Ажил дуусаагүй байна. «Явлаа» дарахад өдрийн цаг тооцогдоно." : "");

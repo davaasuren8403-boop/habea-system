@@ -369,6 +369,19 @@ function fmtHM(min) {
   return `${s}${Math.floor(a / 60)} ц ${String(a % 60).padStart(2, "0")} мин`;
 }
 
+// Хуваарийн тухайн өдрийн цаг. sc.day_times[өдрийн дугаар 1..7] = {s: ирэх, e: тарах, l: цайны минут} байвал
+// тэр өдөр өөрийн цагаар (ажлын цаг = тарах - ирэх - цай, шөнийн ээлж ч зөв), үгүй бол хуваарийн ерөнхий цаг,
+// ажлын цаг нь ажилтны "өдрийн ажлын цаг" хэвээр.
+function schedDay(sc, dow, reqHours) {
+  const tm = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); };
+  const o = sc && sc.day_times ? sc.day_times[dow] : null;
+  const s = String((o && o.s) || (sc && sc.start_time) || "09:00").slice(0, 5);
+  const e = String((o && o.e) || (sc && sc.end_time) || "18:00").slice(0, 5);
+  const l = o && o.l !== undefined && o.l !== null && o.l !== "" ? Number(o.l) : (sc && sc.lunch_min !== undefined && sc.lunch_min !== null ? sc.lunch_min : ATT_LUNCH_MIN);
+  let span = tm(e) - tm(s); if (span <= 0) span += 1440;
+  return { startMin: tm(s), lunch: l, own: !!o, reqMin: o ? Math.max(0, span - l) : Math.round((reqHours || 8) * 60) };
+}
+
 // Нэг хүний нэг өдрийн бүртгэлээс ажилласан цагийг тооцно
 function attSummary(events, reqH, lunchMin) {
   const lunch = lunchMin === undefined || lunchMin === null ? ATT_LUNCH_MIN : lunchMin;

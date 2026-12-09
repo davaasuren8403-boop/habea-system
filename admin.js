@@ -252,7 +252,8 @@ async function showAttendance() {
     const [uid, date] = k.split("|");
     const p = people.get(uid);
     if (!p) continue;
-    const s0 = attSummary(evs, p.required_hours, schedOf(p).lunch_min);
+    const dd0 = schedDay(schedOf(p), new Date(date + "T00:00:00Z").getUTCDay() || 7, p.required_hours);
+    const s0 = attSummary(evs, dd0.reqMin / 60, dd0.lunch);
     if (isOffDay(p, date, holMap())) { s0.off = true; s0.reqMin = 0; if (s0.workedMin !== null) s0.diffMin = s0.workedMin; }
     rows.push({ p, date, s: s0 });
   }

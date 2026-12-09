@@ -86,6 +86,17 @@ function renderSchedules() {
       dayBox.append(el("label", { class: "check" }, c, el("span", {}, n)));
     });
     const lu = el("input", { type: "number", min: "0", max: "240", value: String(sc.lunch_min ?? 60) });
+    // Өдөр тусгай цаг (заавал биш): хоосон бол дээрх ерөнхий цагийг ашиглана. Бөглөвөл тэр өдрийн ажлын цаг = тарах - ирэх - цай
+    const dt0 = sc.day_times || {};
+    const dayRows = DOW_NAMES.map((n, i) => {
+      const o = dt0[i + 1] || {};
+      const ds = el("input", { type: "time", value: o.s ? hh(o.s) : "" });
+      const de = el("input", { type: "time", value: o.e ? hh(o.e) : "" });
+      const dl = el("input", { type: "number", min: "0", max: "240", placeholder: "цай", value: o.l !== undefined && o.l !== null ? String(o.l) : "", style: "width:70px" });
+      return { ds, de, dl, node: el("div", { class: "row", style: "align-items:center" }, el("strong", { style: "width:28px" }, n), ds, de, dl) };
+    });
+    const dayTimesBox = el("details", {}, el("summary", { style: "cursor:pointer" }, "Өдөр тусгай цаг (бямба, ням өөр цагтай бол)"),
+      el("p", { class: "muted" }, "Ирэх, тарах цаг, цайны минутыг бөглөсөн өдөр тэр цагаараа тооцогдоно. Хоосон өдөр дээрх ерөнхий цагаар."), ...dayRows.map((x) => x.node));
     const ov = el("input", { type: "checkbox" }); ov.checked = !!sc.overnight;
     const tl = el("input", { type: "checkbox" }); tl.checked = sc.track_late !== false;
     const def = el("input", { type: "checkbox" });
@@ -98,7 +109,14 @@ function renderSchedules() {
         const r0 = await sb.from("att_schedules").update({ is_default: false }).eq("school_id", me.school_id);
         if (r0.error) { setMsg("msg-global", translateError(r0.error), "error"); return; }
       }
+      const day_times = {};
+      dayRows.forEach((x, i) => {
+        if (days.includes(i + 1) && (x.ds.value || x.de.value || x.dl.value !== "")) {
+          day_times[i + 1] = { s: x.ds.value || st.value, e: x.de.value || en.value, l: x.dl.value !== "" ? Math.max(0, Number(x.dl.value) || 0) : Math.max(0, Number(lu.value) || 0) };
+        }
+      });
       const { error } = await sb.from("att_schedules").update({
+        ...("day_times" in sc ? { day_times } : {}),
         name: name.value.trim(), days, start_time: st.value, end_time: en.value,
         grace_min: Number(gr.value) || 0, lunch_min: Math.max(0, Number(lu.value) || 0), overnight: ov.checked, track_late: tl.checked, is_default: def.checked || sc.is_default
       }).eq("id", sc.id);
@@ -107,7 +125,7 @@ function renderSchedules() {
     });
     const kids = [
       el("label", {}, "Нэр"), name,
-      el("label", {}, "Ажлын өдрүүд"), dayBox,
+      el("label", {}, "Ажлын өдрүүд"), dayBox, dayTimesBox,
       el("div", { class: "row" }, el("div", {}, el("label", {}, "Ирэх цаг"), st), el("div", {}, el("label", {}, "Тарах цаг"), en), el("div", {}, el("label", {}, "Хүлээх минут"), gr)),
       el("div", { class: "row" }, el("div", {}, el("label", {}, "Цайнд хасах минут (0 = хасахгүй)"), lu)),
       el("label", { class: "check" }, ov, el("span", {}, "Шөнийн ээлж (маргааш өглөө тарна, жишээ 20:00–07:00)")),
@@ -124,7 +142,7 @@ function renderSchedules() {
         await loadAttCfg(); await loadStaff();
       } }, "Устгах"));
     }
-    const sum = `${sc.name}${sc.is_default ? " (үндсэн)" : ""} · ${(sc.days || []).map((d) => DOW_NAMES[d - 1]).join(" ")} · ${hh(sc.start_time)}–${hh(sc.end_time)} · цай ${sc.lunch_min ?? 60} мин`;
+    const sum = `${sc.name}${sc.is_default ? " (үндсэн)" : ""} · ${(sc.days || []).map((d) => DOW_NAMES[d - 1]).join(" ")} · ${hh(sc.start_time)}–${hh(sc.end_time)} · цай ${sc.lunch_min ?? 60} мин${sc.day_times && Object.keys(sc.day_times).length ? " · өдөр тусгай цагтай" : ""}`;
     box.append(el("details", { class: "doc-item", style: "display:block" }, el("summary", { style: "cursor:pointer" }, sum), ...kids));
   }
 }
@@ -338,18 +356,20 @@ async function showMonth() {
   const rows = [];
   for (const p of pr.data) {
     const sc = schById.get(p.schedule_id) || def;
-    const startMin = toMin(sc.start_time), grace = sc.grace_min || 0;
-    const reqMin = Math.round((p.required_hours || 8) * 60);
-    const r = { p, cells: [], otWe: 0, otHol: 0, worked: 0, req: 0, absent: 0, late: 0, lateMin: 0, stDays: 0, anyData: false, monthDays: 0, workedDays: 0, incomplete: 0, reqMin };
+    const grace = sc.grace_min || 0;
+    const reqMin0 = Math.round((p.required_hours || 8) * 60);
+    const r = { p, cells: [], otWe: 0, otHol: 0, worked: 0, req: 0, absent: 0, late: 0, lateMin: 0, stDays: 0, anyData: false, monthDays: 0, workedDays: 0, monthReqMin: 0, incomplete: 0, reqMin: reqMin0 };
     for (let d = 1; d <= N; d++) {
       const date = `${ym}-${String(d).padStart(2, "0")}`;
       const isHol = hm.has(date);
       const isWork = !isHol && (sc.days || []).includes(dows[d - 1]);
+      const dd = schedDay(sc, dows[d - 1], p.required_hours); // тухайн өдрийн ирэх цаг, цай, ажлын цаг
+      const reqMin = dd.reqMin, startMin = dd.startMin;
       const evs = evMap.get(p.id + "|" + date);
       const st = stMap.get(p.id + "|" + date);
-      const s = evs ? attSummary(evs, p.required_hours, sc.lunch_min) : null;
+      const s = evs ? attSummary(evs, reqMin / 60, dd.lunch) : null;
       const cell = { t: "", cls: "", v: null };
-      if (dows[d - 1] <= 5 && !isHol) r.monthDays++; // сарын ажиллавал зохих өдөр: бүх ажилтанд адил (даваа-баасан, баярыг хассан)
+      if (dows[d - 1] <= 5 && !isHol) { r.monthDays++; r.monthReqMin += reqMin; } // сарын ажиллавал зохих өдөр: бүх ажилтанд адил (даваа-баасан, баярыг хассан)
       if (st) { r.stDays++; r.anyData = true; }
       if (s) {
         r.anyData = true;
@@ -399,7 +419,7 @@ async function showMonth() {
     body.append(el("tr", {},
       el("td", {}, i + 1), el("td", { class: "nm" }, r.p.full_name),
       ...r.cells.map((c) => el("td", c.cls ? { class: c.cls } : {}, c.t)),
-      el("td", {}, r.monthDays), el("td", {}, hrs1(r.monthDays * r.reqMin)), el("td", {}, r.workedDays), el("td", {}, hrs1(r.worked)), el("td", {}, r.otWe ? hrs1(r.otWe) : ""), el("td", {}, r.absent || ""), el("td", {}, r.incomplete || ""),
+      el("td", {}, r.monthDays), el("td", {}, hrs1(r.monthReqMin)), el("td", {}, r.workedDays), el("td", {}, hrs1(r.worked)), el("td", {}, r.otWe ? hrs1(r.otWe) : ""), el("td", {}, r.absent || ""), el("td", {}, r.incomplete || ""),
       el("td", {}, r.late ? `${r.late} (${fmtMin(r.lateMin)})` : ""), el("td", {}, r.stDays || ""), el("td", {}, r.otHol ? hrs1(r.otHol) : ""),
       el("td", {}, (r.diff > 0 ? "+" : "") + hrs1(r.diff))));
   });
@@ -450,7 +470,7 @@ async function downloadMonthXlsx() {
     });
     const b = 3 + N;
     row.getCell(b).value = r.monthDays;
-    row.getCell(b + 1).value = hrs1(r.monthDays * r.reqMin);
+    row.getCell(b + 1).value = hrs1(r.monthReqMin);
     row.getCell(b + 2).value = r.workedDays;
     row.getCell(b + 3).value = hrs1(r.worked);
     row.getCell(b + 4).value = r.otWe ? hrs1(r.otWe) : null;
